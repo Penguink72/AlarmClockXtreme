@@ -87,6 +87,7 @@ internal fun LazyListScope.alarmEditSoundSections(
     viewModel: AlarmEditViewModel,
     musicSettings: AlarmMusicSettingsUiState,
     onOpenRingtonePicker: () -> Unit,
+    onEditAlarmTime: () -> Unit = {},
     onOpenMusicLibrary: () -> Unit = {},
     onOpenAlarmMusicSettings: () -> Unit = {},
     onManagePlaylists: () -> Unit = {},
@@ -165,6 +166,11 @@ internal fun LazyListScope.alarmEditSoundSections(
             tone = HintTone.Neutral
         )
         if (state.randomMusicEnabled) {
+            SettingsRow(label = bilingualStringResource(R.string.music_start_clock_label)) {
+                OutlinedButton(onClick = onEditAlarmTime) {
+                    Text(String.format(Locale.getDefault(), "%02d:%02d", state.hour, state.minute))
+                }
+            }
             val stopRule = state.musicStopRule
             SettingsRow(label = bilingualStringResource(R.string.alarm_music_stop_label)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
