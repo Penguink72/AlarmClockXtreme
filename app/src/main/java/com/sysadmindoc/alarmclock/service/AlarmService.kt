@@ -1000,26 +1000,29 @@ class AlarmService : Service() {
                 musicStopJob?.cancel()
                 musicStopJob = serviceScope.launch {
                     delay((targetAt - System.currentTimeMillis()).coerceAtLeast(0L))
-                    val active = activeAlarm.get()
-                    if (active?.alarmId == alarmIdForStop && active.fireId == fireForStop &&
-                        currentAlarmId == alarmIdForStop && currentFireId == fireForStop) {
-                        musicStopJob = null
-                        stopAlarmPlayback()
-                        MusicPlaybackState.updateNowPlaying(
-                            NowPlayingInfo(
-                                title = getString(R.string.firing_music_timed_stopped),
-                                source = NowPlayingSource.UNKNOWN
+                    // Occurrence identity and playback teardown must be
+                    // indivisible with the main-thread start command.
+                    withContext(Dispatchers.Main.immediate) {
+                        val active = activeAlarm.get()
+                        if (active?.alarmId == alarmIdForStop && active.fireId == fireForStop &&
+                            currentAlarmId == alarmIdForStop && currentFireId == fireForStop) {
+                            musicStopJob = null
+                            stopAlarmPlayback()
+                            MusicPlaybackState.updateNowPlaying(
+                                NowPlayingInfo(
+                                    title = getString(R.string.firing_music_timed_stopped),
+                                    source = NowPlayingSource.UNKNOWN
+                                )
                             )
-                        )
-                        recordIncidentAsync(
-                            type = AlarmIncidentEvent.TYPE_AUDIO,
-                            status = AlarmIncidentEvent.STATUS_SUCCEEDED,
-                            reasonCode = "ALARM_MUSIC_STOPPED_AFTER_${stopAfter}_MINUTES",
-                            source = "AlarmService"
-                        )
-                        // The screen stays actionable, but a finished sound
-                        // should not hold a CPU wake lock for the rest of the day.
-                        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+                            recordIncidentAsync(
+                                type = AlarmIncidentEvent.TYPE_AUDIO,
+                                status = AlarmIncidentEvent.STATUS_SUCCEEDED,
+                                reasonCode = "ALARM_MUSIC_STOPPED_AFTER_${stopAfter}_MINUTES",
+                                source = "AlarmService"
+                            )
+                            // Remain actionable, without holding CPU awake.
+                            runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+                        }
                     }
                 }
             }
@@ -1510,29 +1513,33 @@ class AlarmService : Service() {
         val generation = musicSessionGeneration.get()
         val active = activeMusicPlayback.get() ?: return // Do not skip a track still preparing.
         val alarm = repository.getById(alarmId)?.sanitized() ?: return
-        if (!alarm.randomMusicEnabled || !isMusicSessionActive(alarm, generation) ||
-            activeMusicSession.get() !== session ||
-            active.alarmId != alarmId || active.fireId != fireId ||
-            currentFireId != fireId || alarmPlayback !== active.playback) return
+        // onStartCommand replaces the active fire on the main thread. Switch
+        // tracks on the same dispatcher so a new alarm cannot be preempted
+        // between verifying its identity and releasing its Media3 player.
+        withContext(Dispatchers.Main.immediate) {
+            if (!alarm.randomMusicEnabled || !isMusicSessionActive(alarm, generation) ||
+                activeMusicSession.get() !== session ||
+                active.alarmId != alarmId || active.fireId != fireId ||
+                currentFireId != fireId || alarmPlayback !== active.playback) return@withContext
 
-        // Invalidate callback work BEFORE stopping the old player. Stop() can
-        // dispatch Media3 STATE_ENDED asynchronously after a new track starts.
-        musicTrackEpoch.incrementAndGet()
-        cancelPlaybackWatchdog()
-        volumeJob?.cancel()
-        volumeJob = null
-        activeMusicPlayback.compareAndSet(active, null)
-        alarmPlayback = null
-        MusicPlaybackState.updateTitle(null)
-        active.playback.stopAndRelease()
-        if (!isMusicSessionActive(alarm, generation) || activeMusicSession.get() !== session ||
-            currentFireId != fireId) return
+            // Invalidate callback work BEFORE stopping the old player.
+            musicTrackEpoch.incrementAndGet()
+            cancelPlaybackWatchdog()
+            volumeJob?.cancel()
+            volumeJob = null
+            activeMusicPlayback.compareAndSet(active, null)
+            alarmPlayback = null
+            MusicPlaybackState.updateTitle(null)
+            active.playback.stopAndRelease()
+            if (!isMusicSessionActive(alarm, generation) || activeMusicSession.get() !== session ||
+                currentFireId != fireId) return@withContext
 
-        when (val next = session.selectFirstTrackAvoiding(active.uri)) {
-            is NextAlarmTrackDecision.PlayTrack ->
-                startMedia3MusicTrack(alarm, session, next.candidate, generation)
-            is NextAlarmTrackDecision.FallbackToDefaultTone ->
-                startMusicDefaultFallback(alarm)
+            when (val next = session.selectFirstTrackAvoiding(active.uri)) {
+                is NextAlarmTrackDecision.PlayTrack ->
+                    startMedia3MusicTrack(alarm, session, next.candidate, generation)
+                is NextAlarmTrackDecision.FallbackToDefaultTone ->
+                    startMusicDefaultFallback(alarm)
+            }
         }
     }
 
