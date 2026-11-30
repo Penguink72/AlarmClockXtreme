@@ -208,7 +208,7 @@ internal fun LazyListScope.alarmEditSoundSections(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.width(200.dp),
-                                isError = countInput.toIntOrNull() !in 1..999
+                                isError = countInput.toIntOrNull()?.let { it in 1..999 } != true
                             )
                         }
                         AlarmMusicStopMode.AFTER_ELAPSED_MINUTES -> {
@@ -225,7 +225,7 @@ internal fun LazyListScope.alarmEditSoundSections(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.width(275.dp),
-                                isError = minuteInput.toIntOrNull() !in 1..1440
+                                isError = minuteInput.toIntOrNull()?.let { it in 1..1440 } != true
                             )
                         }
                         AlarmMusicStopMode.AT_LOCAL_TIME -> {
