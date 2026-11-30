@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="firing_next_music">次の曲</string>
+    <string name="firing_next_music_swipe">曲名を上にスワイプして次の曲へ</string>
+    <string name="alarm_music_stop_label">アラーム音楽の再生時間</string>
+    <string name="alarm_music_stop_never">停止するまで</string>
+    <string name="alarm_music_stop_minutes">%1$d 分</string>
+    <string name="alarm_music_stop_hint">時間になると音声のみ停止します。アラームの停止操作と次回の予約は維持されます。</string>
+    <string name="firing_music_timed_stopped">タイマーで音楽を停止しました</string>
+</resources>
