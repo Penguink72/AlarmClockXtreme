@@ -10,4 +10,5 @@
     <string name="music_stop_clock_choose">停止時刻 %1$02d:%2$02d</string>
     <string name="music_stop_rule_hint">手動切歌、播放失敗不計入完成曲數；第 N 首自然結束時才停止。</string>
     <string name="music_stop_start_at_alarm">開始時刻沿用本鬧鐘的設定時間。一般音樂的獨立定時啟動將由音樂中心負責。</string>
+    <string name="music_start_clock_label">音樂開始時刻（本鬧鐘）</string>
 </resources>
