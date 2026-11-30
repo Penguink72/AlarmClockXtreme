@@ -127,6 +127,9 @@ class AlarmListViewModel @Inject constructor(
     val replayActions: HistoryReplayActions
 ) : ViewModel() {
 
+    val musicPlaylistRepository: com.sysadmindoc.alarmclock.ui.ringtone.MusicPlaylistRepository
+        get() = musicLibraryRepository
+
     private val _recentHistory = MutableStateFlow<List<PlaybackHistoryEntry>>(emptyList())
     val recentHistory: StateFlow<List<PlaybackHistoryEntry>> = _recentHistory.asStateFlow()
     val replayState: StateFlow<ReplayUiState> = replayActions.state

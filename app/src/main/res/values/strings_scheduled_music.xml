@@ -23,4 +23,17 @@
     <string name="music_schedule_save_failed">Could not create music schedule</string>
     <string name="music_schedule_note">Music playback is independent of wake-up alarms. Wake-up alarms take priority.</string>
     <string name="music_schedule_no_playlists">No available playlist</string>
+    <string name="music_panel_apply">Apply</string>
+    <string name="music_panel_edit">Edit schedule</string>
+    <string name="music_panel_center">Music Center</string>
+    <string name="music_panel_armed">Scheduled</string>
+    <string name="music_panel_inexact">Scheduled (system may delay)</string>
+    <string name="music_panel_playing">Playing</string>
+    <string name="music_panel_finished">Finished</string>
+    <string name="music_panel_alarm_priority">Wake-up alarm took priority</string>
+    <string name="music_panel_failed">Could not complete playback</string>
+    <string name="music_panel_source_unknown">Source unavailable</string>
+    <string name="music_panel_replace_note">Saving or starting replaces the current music schedule.</string>
+    <string name="music_panel_tracks_summary">%1$d completed songs</string>
+    <string name="music_panel_minutes_summary">%1$d minutes</string>
 </resources>

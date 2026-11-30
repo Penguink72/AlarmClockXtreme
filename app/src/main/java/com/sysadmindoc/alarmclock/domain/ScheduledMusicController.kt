@@ -8,6 +8,10 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.sysadmindoc.alarmclock.receiver.ScheduledMusicReceiver
 import com.sysadmindoc.alarmclock.service.ScheduledMusicService
+import android.content.SharedPreferences
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -49,6 +53,18 @@ object ScheduledMusicController {
         }
         return candidate.toEpochMilli()
     }
+
+    // Observe persisted state without a media scan or a second playback owner.
+    fun observe(context: Context) = callbackFlow<ScheduledMusicPlan?> {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            trySend(read(app))
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(read(app))
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
 
     fun read(context: Context): ScheduledMusicPlan? {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

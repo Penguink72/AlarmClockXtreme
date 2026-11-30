@@ -23,4 +23,17 @@
     <string name="music_schedule_save_failed">音楽の予約に失敗しました</string>
     <string name="music_schedule_note">通常の音楽再生はアラームと別管理です。起床アラームを優先します。</string>
     <string name="music_schedule_no_playlists">再生できるプレイリストがありません</string>
+    <string name="music_panel_apply">適用</string>
+    <string name="music_panel_edit">予約を変更</string>
+    <string name="music_panel_center">音楽センター</string>
+    <string name="music_panel_armed">予約済み</string>
+    <string name="music_panel_inexact">予約済み（遅延する場合があります）</string>
+    <string name="music_panel_playing">再生中</string>
+    <string name="music_panel_finished">終了</string>
+    <string name="music_panel_alarm_priority">起床アラームを優先しました</string>
+    <string name="music_panel_failed">再生を完了できませんでした</string>
+    <string name="music_panel_source_unknown">再生元を取得できません</string>
+    <string name="music_panel_replace_note">保存または即時再生すると現在の予約が置き換わります。</string>
+    <string name="music_panel_tracks_summary">%1$d 曲の再生完了後</string>
+    <string name="music_panel_minutes_summary">%1$d 分後</string>
 </resources>

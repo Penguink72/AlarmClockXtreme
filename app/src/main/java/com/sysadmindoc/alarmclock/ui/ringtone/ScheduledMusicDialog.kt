@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,23 +49,29 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun ScheduledMusicDialog(
     onDismiss: () -> Unit,
-    repository: MusicPlaylistRepository?
+    repository: MusicPlaylistRepository?,
+    initialPlayNow: Boolean = false
 ) {
     val context = LocalContext.current
+    val initial = remember { ScheduledMusicController.read(context) }
+    val plans = remember(context) { ScheduledMusicController.observe(context) }
+    val existing by plans.collectAsStateWithLifecycle(initialValue = initial)
     var playlists by remember { mutableStateOf<List<MusicPlaylist>>(emptyList()) }
-    var selectedPlaylist by remember { mutableStateOf(MusicPlaylistRepository.SMART_ALL_PLAYLIST_ID) }
-    var startAtClock by remember { mutableStateOf(false) }
-    val now = remember { LocalTime.now() }
+    var selectedPlaylist by remember { mutableStateOf(initial?.playlistId ?: MusicPlaylistRepository.SMART_ALL_PLAYLIST_ID) }
+    var startAtClock by remember { mutableStateOf(!initialPlayNow && initial != null) }
+    val now = remember { initial?.let {
+        Instant.ofEpochMilli(it.startAtMillis).atZone(ZoneId.systemDefault()).toLocalTime()
+    } ?: LocalTime.now() }
     var startHour by remember { mutableStateOf(now.hour) }
     var startMinute by remember { mutableStateOf(now.minute) }
-    var rule by remember { mutableStateOf(AlarmMusicStopRule()) }
-    var existing by remember { mutableStateOf<ScheduledMusicPlan?>(ScheduledMusicController.read(context)) }
+    var rule by remember { mutableStateOf(initial?.stopRule ?: AlarmMusicStopRule()) }
+    var valid by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
 
     LaunchedEffect(repository) {
         repository?.observePlaylists()?.collect { available ->
             playlists = available
-            if (available.isNotEmpty() && available.none { it.playlistId == selectedPlaylist }) {
+            if (initial == null && available.isNotEmpty() && available.none { it.playlistId == selectedPlaylist }) {
                 selectedPlaylist = available.first().playlistId
             }
         }
@@ -98,6 +105,9 @@ fun ScheduledMusicDialog(
                             )
                         }
                     }
+                    if (playlists.none { it.playlistId == selectedPlaylist }) {
+                        Text(bilingualStringResource(R.string.music_schedule_no_playlists))
+                    }
                 }
                 Text(bilingualStringResource(R.string.music_schedule_start))
                 Row(
@@ -126,84 +136,23 @@ fun ScheduledMusicDialog(
                     }
                 }
                 Text(bilingualStringResource(R.string.music_schedule_stop))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    for ((mode, name) in listOf(
-                        AlarmMusicStopMode.UNTIL_DISMISSED to R.string.music_schedule_stop_never,
-                        AlarmMusicStopMode.AFTER_COMPLETED_TRACKS to R.string.music_schedule_stop_tracks,
-                        AlarmMusicStopMode.AFTER_ELAPSED_MINUTES to R.string.music_schedule_stop_minutes,
-                        AlarmMusicStopMode.AT_LOCAL_TIME to R.string.music_schedule_stop_clock
-                    )) {
-                        FilterChip(
-                            selected = rule.mode == mode,
-                            onClick = { rule = rule.copy(mode = mode) },
-                            label = { Text(bilingualStringResource(name)) }
-                        )
-                    }
-                }
-                when (rule.mode) {
-                    AlarmMusicStopMode.UNTIL_DISMISSED -> Unit
-                    AlarmMusicStopMode.AFTER_COMPLETED_TRACKS -> {
-                        var text by remember(rule.completedTracks) {
-                            mutableStateOf(rule.completedTracks.toString())
-                        }
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { raw ->
-                                text = raw.filter { it.isDigit() }.take(3)
-                                text.toIntOrNull()?.takeIf { it in 1..999 }?.let {
-                                    rule = rule.copy(completedTracks = it)
-                                }
-                            },
-                            label = { Text(bilingualStringResource(R.string.music_schedule_track_count)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                        )
-                    }
-                    AlarmMusicStopMode.AFTER_ELAPSED_MINUTES -> {
-                        var text by remember(rule.elapsedMinutes) {
-                            mutableStateOf(rule.elapsedMinutes.toString())
-                        }
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { raw ->
-                                text = raw.filter { it.isDigit() }.take(4)
-                                text.toIntOrNull()?.takeIf { it in 1..1440 }?.let {
-                                    rule = rule.copy(elapsedMinutes = it)
-                                }
-                            },
-                            label = { Text(bilingualStringResource(R.string.music_schedule_duration)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                        )
-                    }
-                    AlarmMusicStopMode.AT_LOCAL_TIME -> {
-                        OutlinedButton(onClick = {
-                            android.app.TimePickerDialog(context, { _, h, m ->
-                                rule = rule.copy(stopHour = h, stopMinute = m)
-                            }, rule.stopHour, rule.stopMinute, true).show()
-                        }) {
-                            Text(
-                                stringResource(
-                                    R.string.music_schedule_stop_choose,
-                                    rule.stopHour, rule.stopMinute
-                                )
-                            )
-                        }
-                    }
+                MusicStopRuleFields(
+                    rule, { rule = it }, { valid = it },
+                    startAtMillis = if (startAtClock) ScheduledMusicController.nextLocalClock(startHour, startMinute)
+                        else System.currentTimeMillis()
+                )
+                if (existing != null) {
+                    Text(bilingualStringResource(R.string.music_panel_replace_note))
                 }
                 existing?.let { schedule ->
                     val date = Instant.ofEpochMilli(schedule.startAtMillis)
                         .atZone(ZoneId.systemDefault())
                         .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
                     Text(
-                        stringResource(R.string.music_schedule_status, "${schedule.status} · $date")
+                        stringResource(R.string.music_schedule_status, musicScheduleStatus(schedule.status) + " · " + date)
                     )
                     OutlinedButton(onClick = {
                         ScheduledMusicController.cancel(context)
-                        existing = null
                         failed = false
                     }) {
                         Text(bilingualStringResource(R.string.music_schedule_cancel))
@@ -214,7 +163,7 @@ fun ScheduledMusicDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = playlists.any {
+                enabled = valid && playlists.any {
                     it.playlistId == selectedPlaylist && it.playableTrackCount > 0
                 },
                 onClick = {
@@ -224,10 +173,10 @@ fun ScheduledMusicDialog(
                     failed = !ScheduledMusicController.schedule(
                         context, selectedPlaylist, startAt, rule
                     )
-                    existing = ScheduledMusicController.read(context)
+                    if (!failed) onDismiss()
                 }
             ) {
-                Text(bilingualStringResource(R.string.music_schedule_save))
+                Text(bilingualStringResource(if (startAtClock) R.string.music_schedule_save else R.string.music_schedule_start_now))
             }
         },
         dismissButton = {

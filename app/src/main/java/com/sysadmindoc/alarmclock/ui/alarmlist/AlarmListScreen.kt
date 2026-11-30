@@ -132,6 +132,8 @@ import com.sysadmindoc.alarmclock.ui.components.RecentPlaybackCard
 import com.sysadmindoc.alarmclock.ui.components.bilingualStringResource
 import com.sysadmindoc.alarmclock.ui.components.bilingualNextAlarmWithDuration
 import com.sysadmindoc.alarmclock.ui.ringtone.MusicLibraryDialog
+import com.sysadmindoc.alarmclock.ui.ringtone.ScheduledMusicDialog
+import com.sysadmindoc.alarmclock.ui.ringtone.ScheduledMusicHomeCard
 import com.sysadmindoc.alarmclock.ui.components.AppInputShape
 import com.sysadmindoc.alarmclock.ui.components.appOutlinedTextFieldColors
 import com.sysadmindoc.alarmclock.ui.components.appSwitchColors
@@ -170,6 +172,9 @@ fun AlarmListScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
     var showMusicHistoryDialog by rememberSaveable { mutableStateOf(false) }
+    var showMusicCenter by rememberSaveable { mutableStateOf(false) }
+    var showMusicSchedule by rememberSaveable { mutableStateOf(false) }
+    var musicStartNow by rememberSaveable { mutableStateOf(false) }
 
     // v1.7.1: Prominent (non-tucked) YouTube download entry. The user can
     // build up an alarm-sound library without first creating an alarm.
@@ -237,6 +242,19 @@ fun AlarmListScreen(
         )
     }
 
+    if (showMusicSchedule) {
+        ScheduledMusicDialog(
+            onDismiss = { showMusicSchedule = false },
+            repository = viewModel.musicPlaylistRepository,
+            initialPlayNow = musicStartNow
+        )
+    }
+    if (showMusicCenter) {
+        MusicLibraryDialog(onDismiss = {
+            showMusicCenter = false
+            viewModel.refreshRecentHistory()
+        })
+    }
     if (showMusicHistoryDialog) {
         MusicLibraryDialog(
             onDismiss = {
@@ -466,6 +484,16 @@ fun AlarmListScreen(
                             }
                         }
                     }
+                }
+
+                item {
+                    ScheduledMusicHomeCard(
+                        repository = viewModel.musicPlaylistRepository,
+                        onEdit = { musicStartNow = false; showMusicSchedule = true },
+                        onPlayNow = { musicStartNow = true; showMusicSchedule = true },
+                        onMusicCenter = { showMusicCenter = true },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
                 }
 
                 item {

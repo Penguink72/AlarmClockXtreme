@@ -162,7 +162,7 @@ class ScheduledMusicService : Service() {
                 stopSession("NO_PLAYABLE_TRACKS")
                 return
             }
-            ScheduledMusicController.mark(this, plan.token, "PLAYING")
+            // PLAYING is published only by the first real audio callback.
             playNext(plan, generation)
         } catch (error: Exception) {
             Log.e(TAG, "Music catalog unavailable", error)

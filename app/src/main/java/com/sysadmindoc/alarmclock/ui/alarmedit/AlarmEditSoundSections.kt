@@ -171,102 +171,25 @@ internal fun LazyListScope.alarmEditSoundSections(
                     Text(String.format(Locale.getDefault(), "%02d:%02d", state.hour, state.minute))
                 }
             }
-            val stopRule = state.musicStopRule
+            var showStopRule by remember { mutableStateOf(false) }
             SettingsRow(label = bilingualStringResource(R.string.alarm_music_stop_label)) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val modes = listOf(
-                            AlarmMusicStopMode.UNTIL_DISMISSED to R.string.music_stop_mode_unlimited,
-                            AlarmMusicStopMode.AFTER_COMPLETED_TRACKS to R.string.music_stop_mode_tracks,
-                            AlarmMusicStopMode.AFTER_ELAPSED_MINUTES to R.string.music_stop_mode_minutes,
-                            AlarmMusicStopMode.AT_LOCAL_TIME to R.string.music_stop_mode_clock
-                        )
-                        modes.forEach { (mode, caption) ->
-                            FilterChip(
-                                selected = stopRule.mode == mode,
-                                onClick = { viewModel.updateMusicStopMode(mode) },
-                                label = { Text(bilingualStringResource(caption)) }
-                            )
-                        }
-                    }
-                    when (stopRule.mode) {
-                        AlarmMusicStopMode.UNTIL_DISMISSED -> Unit
-                        AlarmMusicStopMode.AFTER_COMPLETED_TRACKS -> {
-                            var countInput by remember(stopRule.completedTracks) {
-                                mutableStateOf(stopRule.completedTracks.toString())
-                            }
-                            OutlinedTextField(
-                                value = countInput,
-                                onValueChange = { input ->
-                                    countInput = input.filter { it.isDigit() }.take(3)
-                                    countInput.toIntOrNull()?.let(viewModel::updateMusicStopTrackCount)
-                                },
-                                label = { Text(bilingualStringResource(R.string.music_stop_track_count_unit)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.width(200.dp),
-                                isError = countInput.toIntOrNull()?.let { it in 1..999 } != true
-                            )
-                        }
-                        AlarmMusicStopMode.AFTER_ELAPSED_MINUTES -> {
-                            var minuteInput by remember(stopRule.elapsedMinutes) {
-                                mutableStateOf(stopRule.elapsedMinutes.toString())
-                            }
-                            OutlinedTextField(
-                                value = minuteInput,
-                                onValueChange = { input ->
-                                    minuteInput = input.filter { it.isDigit() }.take(4)
-                                    minuteInput.toIntOrNull()?.let(viewModel::updateMusicStopAfterMinutes)
-                                },
-                                label = { Text(bilingualStringResource(R.string.music_stop_minutes_input_label)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.width(275.dp),
-                                isError = minuteInput.toIntOrNull()?.let { it in 1..1440 } != true
-                            )
-                        }
-                        AlarmMusicStopMode.AT_LOCAL_TIME -> {
-                            val context = LocalContext.current
-                            OutlinedButton(
-                                onClick = {
-                                    android.app.TimePickerDialog(
-                                        context,
-                                        { _, hour, minute ->
-                                            viewModel.updateMusicStopClockTime(hour, minute)
-                                        },
-                                        stopRule.stopHour,
-                                        stopRule.stopMinute,
-                                        true
-                                    ).show()
-                                }
-                            ) {
-                                Text(
-                                    stringResource(
-                                        R.string.music_stop_clock_choose,
-                                        stopRule.stopHour,
-                                        stopRule.stopMinute
-                                    )
-                                )
-                            }
-                            val nextStart = state.forecastDates
-                                .firstOrNull { !it.skippedByVacation }?.timeMillis
-                                ?: System.currentTimeMillis()
-                            stopRule.stopDeadlineAfter(nextStart)?.let { stopAt ->
-                                val display = java.time.Instant.ofEpochMilli(stopAt)
-                                    .atZone(java.time.ZoneId.systemDefault())
-                                    .format(
-                                        java.time.format.DateTimeFormatter.ofPattern(
-                                            "yyyy-MM-dd HH:mm", Locale.getDefault()
-                                        )
-                                    )
-                                Text(stringResource(R.string.music_stop_next_deadline, display))
-                            }
-                        }
-                    }
+                OutlinedButton(onClick = { showStopRule = true }) {
+                    Text(com.sysadmindoc.alarmclock.ui.ringtone.musicStopSummary(state.musicStopRule))
                 }
+            }
+            if (showStopRule) {
+                com.sysadmindoc.alarmclock.ui.ringtone.AlarmMusicStopRuleDialog(
+                    initial = state.musicStopRule,
+                    startAtMillis = state.forecastDates.firstOrNull { !it.skippedByVacation }?.timeMillis
+                        ?: System.currentTimeMillis(),
+                    onDismiss = { showStopRule = false },
+                    onApply = { rule ->
+                        viewModel.updateMusicStopTrackCount(rule.completedTracks)
+                        viewModel.updateMusicStopAfterMinutes(rule.elapsedMinutes)
+                        viewModel.updateMusicStopClockTime(rule.stopHour, rule.stopMinute)
+                        viewModel.updateMusicStopMode(rule.mode)
+                    }
+                )
             }
             SettingsHint(
                 bilingualStringResource(R.string.music_stop_rule_hint),
