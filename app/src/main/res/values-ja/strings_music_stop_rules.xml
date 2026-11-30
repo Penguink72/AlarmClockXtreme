@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_stop_mode_unlimited">手動停止まで</string>
+    <string name="music_stop_mode_tracks">N曲目の終了後</string>
+    <string name="music_stop_mode_minutes">経過時間</string>
+    <string name="music_stop_mode_clock">指定時刻</string>
+    <string name="music_stop_track_count_label">何曲目の再生終了で停止するか</string>
+    <string name="music_stop_track_count_unit">曲（1～999）</string>
+    <string name="music_stop_minutes_input_label">分（1～1440、60～120も1分刻み）</string>
+    <string name="music_stop_clock_choose">停止時刻 %1$02d:%2$02d</string>
+    <string name="music_stop_rule_hint">手動スキップや再生失敗は完了曲数に含めません。N曲目の自然終了時に停止します。</string>
+    <string name="music_stop_start_at_alarm">開始時刻はこのアラームの設定時刻です。通常の音楽の予約再生は音楽センターで別に管理します。</string>
+    <string name="music_start_clock_label">音楽の開始時刻（このアラーム）</string>
+    <string name="music_stop_next_deadline">停止予定：%1$s</string>
+</resources>

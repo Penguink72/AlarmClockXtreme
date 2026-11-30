@@ -615,6 +615,15 @@ fun AlarmEditScreen(
                     state = state,
                     viewModel = viewModel,
                     musicSettings = alarmMusicSettingsState,
+                    onEditAlarmTime = {
+                        timeNumpadDigits = if (useTimeNumpad) {
+                            formatAlarmNumpadDigits(state.hour, state.minute, state.is24HourFormat)
+                        } else {
+                            ""
+                        }
+                        timeNumpadIsPm = state.hour >= 12
+                        showTimePicker = true
+                    },
                     onOpenRingtonePicker = {
                         soundPreviewController.stop()
                         showRingtonePicker = true
