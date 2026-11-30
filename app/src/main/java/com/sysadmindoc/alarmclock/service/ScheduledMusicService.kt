@@ -93,6 +93,10 @@ class ScheduledMusicService : Service() {
             ScheduledMusicController.ACTION_STOP -> {
                 if (token == requestedToken && requestedToken.isNotBlank()) {
                     stopSession("STOPPED_BY_SCHEDULE")
+                } else if (token == null) {
+                    // A cancellation can deliver STOP after the service was
+                    // already destroyed. Do not leave an idle Service alive.
+                    stopSelf(startId)
                 }
                 return START_NOT_STICKY
             }
