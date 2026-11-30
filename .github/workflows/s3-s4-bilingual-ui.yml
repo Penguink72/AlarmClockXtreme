@@ -259,7 +259,7 @@ jobs:
           center = (base / "ui/ringtone/MusicLibraryDialog.kt").read_text()
           assert "ScheduledMusicDialog(" in center
           assert "stopAlarmPlayback()" in service
-          body = service.split("// Per-alarm music duration is separate", 1)[1].split("// Auto-silence after timeout", 1)[0]
+          body = service.split("private fun stopMusicForActiveFire(", 1)[1].split("private fun startMedia3MusicTrack(", 1)[0]
           assert "dismissAlarm(" not in body and "handleAlarmFired(" not in body
           ui = (base / "ui/alarmfiring/AlarmFiringScreen.kt").read_text()
           assert "onNextTrack = {}" in ui or "onNextTrack: () -> Unit = {}" in ui
