@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_stop_mode_unlimited">直到手動解除</string>
+    <string name="music_stop_mode_tracks">播完第 N 首</string>
+    <string name="music_stop_mode_minutes">經過分鐘數</string>
+    <string name="music_stop_mode_clock">指定時間停止</string>
+    <string name="music_stop_track_count_label">第幾首歌完整播完後停止</string>
+    <string name="music_stop_track_count_unit">首（1～999）</string>
+    <string name="music_stop_minutes_input_label">分鐘（1～1440，可輸入 60～120 任意整數）</string>
+    <string name="music_stop_clock_choose">停止時刻 %1$02d:%2$02d</string>
+    <string name="music_stop_rule_hint">手動切歌、播放失敗不計入完成曲數；第 N 首自然結束時才停止。</string>
+    <string name="music_stop_start_at_alarm">開始時刻沿用本鬧鐘的設定時間。一般音樂的獨立定時啟動將由音樂中心負責。</string>
+</resources>
