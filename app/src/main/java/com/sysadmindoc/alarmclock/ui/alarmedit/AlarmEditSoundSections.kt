@@ -251,6 +251,19 @@ internal fun LazyListScope.alarmEditSoundSections(
                                     )
                                 )
                             }
+                            val nextStart = state.forecastDates
+                                .firstOrNull { !it.skippedByVacation }?.timeMillis
+                                ?: System.currentTimeMillis()
+                            stopRule.stopDeadlineAfter(nextStart)?.let { stopAt ->
+                                val display = java.time.Instant.ofEpochMilli(stopAt)
+                                    .atZone(java.time.ZoneId.systemDefault())
+                                    .format(
+                                        java.time.format.DateTimeFormatter.ofPattern(
+                                            "yyyy-MM-dd HH:mm", Locale.getDefault()
+                                        )
+                                    )
+                                Text(stringResource(R.string.music_stop_next_deadline, display))
+                            }
                         }
                     }
                 }
