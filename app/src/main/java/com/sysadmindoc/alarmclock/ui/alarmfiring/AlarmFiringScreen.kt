@@ -22,6 +22,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Snooze
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.WarningAmber
@@ -167,6 +169,7 @@ import kotlin.math.roundToInt
 fun AlarmFiringScreen(
     onDismiss: () -> Unit,
     onSnooze: () -> Unit,
+    onNextTrack: () -> Unit = {},
     onSnoozeCustom: (Int) -> Unit = { onSnooze() },
     onSnoozeUntil: (Long) -> Unit = { onSnooze() },
     onTakePhoto: () -> Unit = {},
@@ -277,6 +280,9 @@ fun AlarmFiringScreen(
         ?: bilingualStringResource(R.string.notif_alarm_ringing)
     // Show the track which actually reached playback; avoid falsely labelling
     // a loading random track as the default ringtone.
+    val canSkipMusic = state.alarm?.randomMusicEnabled == true &&
+        (currentNowPlaying?.source == NowPlayingSource.PLAYLIST ||
+            currentNowPlaying?.source == NowPlayingSource.MUSIC_LIBRARY)
     val playingTitle = currentNowPlaying?.title?.takeIf { it.isNotBlank() } ?: when {
         state.alarm?.ringtoneUri == "silent" ->
             bilingualStringResource(R.string.firing_now_playing_silent)
@@ -460,8 +466,16 @@ fun AlarmFiringScreen(
                                 color = TextPrimary,
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.nextMusicSwipe(canSkipMusic, onNextTrack)
                             )
+                            if (canSkipMusic) {
+                                OutlinedButton(onClick = onNextTrack) {
+                                    Icon(Icons.Default.SkipNext, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(bilingualStringResource(R.string.firing_next_music))
+                                }
+                            }
                             NowPlayingContext(currentNowPlaying, centered = false)
                         }
                     }
@@ -697,8 +711,21 @@ fun AlarmFiringScreen(
                                     textAlign = TextAlign.Center,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().nextMusicSwipe(canSkipMusic, onNextTrack)
                                 )
+                                if (canSkipMusic) {
+                                    OutlinedButton(onClick = onNextTrack) {
+                                        Icon(Icons.Default.SkipNext, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(bilingualStringResource(R.string.firing_next_music))
+                                    }
+                                    Text(
+                                        bilingualStringResource(R.string.firing_next_music_swipe),
+                                        color = TextMuted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                                 NowPlayingContext(currentNowPlaying, centered = true)
                                 Text(
                                     text = if (holdToDismissEnabled) {
@@ -1775,3 +1802,22 @@ private fun NowPlayingContext(info: NowPlayingInfo?, centered: Boolean) {
         )
     }
 }
+
+/**
+ * Swipe up only inside the current-song title. Existing full-screen horizontal
+ * left/right gestures keep their dismiss/snooze meaning, and swiping on a
+ * challenge surface will not change the song.
+ */
+private fun Modifier.nextMusicSwipe(enabled: Boolean, onNextTrack: () -> Unit): Modifier =
+    if (!enabled) this else pointerInput(onNextTrack) {
+        var totalUp = 0f
+        detectVerticalDragGestures(
+            onDragStart = { totalUp = 0f },
+            onVerticalDrag = { _, delta -> totalUp += delta },
+            onDragEnd = {
+                if (totalUp < -90f) onNextTrack()
+                totalUp = 0f
+            },
+            onDragCancel = { totalUp = 0f }
+        )
+    }
