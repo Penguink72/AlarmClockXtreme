@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_schedule_title">音楽の予約再生</string>
+    <string name="music_schedule_open">再生タイマー</string>
+    <string name="music_schedule_source">再生元</string>
+    <string name="music_schedule_start">開始</string>
+    <string name="music_schedule_start_now">今すぐ再生</string>
+    <string name="music_schedule_start_clock">指定時刻に開始</string>
+    <string name="music_schedule_start_choose">開始時刻 %1$02d:%2$02d</string>
+    <string name="music_schedule_stop">停止条件</string>
+    <string name="music_schedule_stop_never">手動停止</string>
+    <string name="music_schedule_stop_tracks">N曲目の終了後</string>
+    <string name="music_schedule_stop_minutes">指定分数後</string>
+    <string name="music_schedule_stop_clock">指定時刻に停止</string>
+    <string name="music_schedule_stop_choose">停止時刻 %1$02d:%2$02d</string>
+    <string name="music_schedule_track_count">完了した曲数（1～999）</string>
+    <string name="music_schedule_duration">分（1～1440）</string>
+    <string name="music_schedule_save">予約再生を設定</string>
+    <string name="music_schedule_cancel">予約をキャンセル</string>
+    <string name="music_schedule_no_schedule">予約再生はありません</string>
+    <string name="music_schedule_status">現在の状態：%1$s</string>
+    <string name="music_schedule_loading">音楽を準備中…</string>
+    <string name="music_schedule_save_failed">音楽の予約に失敗しました</string>
+    <string name="music_schedule_note">通常の音楽再生はアラームと別管理です。起床アラームを優先します。</string>
+    <string name="music_schedule_no_playlists">再生できるプレイリストがありません</string>
+</resources>
