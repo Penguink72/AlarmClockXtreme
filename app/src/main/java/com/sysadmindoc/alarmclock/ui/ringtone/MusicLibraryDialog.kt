@@ -103,6 +103,7 @@ fun MusicLibraryDialog(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showHistory by rememberSaveable { mutableStateOf(initialShowHistory) }
     var showSources by remember { mutableStateOf(false) }
+    var showMusicSchedule by remember { mutableStateOf(false) }
     var workspaceName by rememberSaveable {
         mutableStateOf(
             if (initialShowPlaylists) MusicLibraryWorkspace.PLAYLISTS.name
@@ -157,7 +158,12 @@ fun MusicLibraryDialog(
         }
     }
 
-    if (showSources) {
+    if (showMusicSchedule) {
+        ScheduledMusicDialog(
+            onDismiss = { showMusicSchedule = false },
+            repository = playlistRepository
+        )
+    } else if (showSources) {
         MusicLibrarySourcesDialog(
             viewModel = viewModel,
             onDismiss = { showSources = false }
@@ -221,6 +227,12 @@ fun MusicLibraryDialog(
                                     )
                                 }
                                 if (!showHistory) {
+                                    TextButton(onClick = { showMusicSchedule = true }) {
+                                        Text(
+                                            bilingualStringResource(R.string.music_schedule_open),
+                                            maxLines = 1
+                                        )
+                                    }
                                     TextButton(onClick = { showHistory = true }) {
                                         Text(bilingualStringResource(R.string.music_library_history_button))
                                     }
