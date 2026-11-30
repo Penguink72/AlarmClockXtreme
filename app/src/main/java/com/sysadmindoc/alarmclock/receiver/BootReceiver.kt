@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.sysadmindoc.alarmclock.directboot.DirectBootAlarmCache
+import com.sysadmindoc.alarmclock.domain.ScheduledMusicController
 import com.sysadmindoc.alarmclock.ui.timer.TimerNotifications
 import com.sysadmindoc.alarmclock.ui.timer.TimerStore
 import com.sysadmindoc.alarmclock.util.ReliabilityDoctor
@@ -87,6 +88,11 @@ class BootReceiver : BroadcastReceiver() {
                     sourceAction = action,
                     forceRecalculate = forceRecalculate
                 )
+                // Music Center one-shot start is separately owned. Reboot and
+                // app updates may erase PendingIntent alarms, but must never
+                // auto-play an already missed music session after unlock.
+                runCatching { ScheduledMusicController.rearmIfFuture(appContext) }
+                    .onFailure { Log.w("BootReceiver", "Scheduled music rearm failed", it) }
                 if (shouldCheckAlarmHealthAfter(action)) {
                     AlarmHealthWorker.enqueueImmediate(appContext)
                 }
