@@ -193,13 +193,13 @@ object ScheduledMusicController {
         val intent = pending(context, action, requestCode, token)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMillis, intent)
-            mark(context, token, "ARMED_INEXACT")
+            if (action == ACTION_START) mark(context, token, "ARMED_INEXACT")
         } else {
             try {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMillis, intent)
             } catch (_: SecurityException) {
                 manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMillis, intent)
-                mark(context, token, "ARMED_INEXACT")
+                if (action == ACTION_START) mark(context, token, "ARMED_INEXACT")
             }
         }
     }
