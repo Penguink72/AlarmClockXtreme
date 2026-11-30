@@ -1590,6 +1590,7 @@ class AlarmService : Service() {
             var playbackRef: AlarmPlaybackPlayer? = null
             val playbackStarted = AtomicBoolean(false)
             val trackLogged = AtomicBoolean(false)
+            val trackTransitionOnce = AtomicBoolean(false)
             val fireId = currentFireId
             val playback = createMedia3Playback(
                 mediaItem = MediaItem.fromUri(Uri.parse(candidate.uri)),
@@ -1664,7 +1665,8 @@ class AlarmService : Service() {
                 },
                 onEnded = {
                     if (isMusicSessionActive(alarm, generation) && activeMusicSession.get() === session &&
-                        musicTrackEpoch.get() == trackEpoch) {
+                        musicTrackEpoch.get() == trackEpoch &&
+                        trackTransitionOnce.compareAndSet(false, true)) {
                         cancelPlaybackWatchdog()
                         volumeJob?.cancel()
                         volumeJob = null
@@ -1687,7 +1689,8 @@ class AlarmService : Service() {
                 },
                 onError = { error ->
                     if (isMusicSessionActive(alarm, generation) && activeMusicSession.get() === session &&
-                        musicTrackEpoch.get() == trackEpoch) {
+                        musicTrackEpoch.get() == trackEpoch &&
+                        trackTransitionOnce.compareAndSet(false, true)) {
                         cancelPlaybackWatchdog()
                         volumeJob?.cancel()
                         volumeJob = null
@@ -1726,7 +1729,8 @@ class AlarmService : Service() {
                 playbackStarted = playbackStarted,
                 onStartTimeout = {
                     if (isMusicSessionActive(alarm, generation) && activeMusicSession.get() === session &&
-                        musicTrackEpoch.get() == trackEpoch) {
+                        musicTrackEpoch.get() == trackEpoch &&
+                        trackTransitionOnce.compareAndSet(false, true)) {
                         Log.w(TAG, "Skipping alarm music track that did not start: ${candidate.uri}")
                         skipFailedMusicTrack(alarm, session, candidate, generation, "START_TIMEOUT")
                     }
