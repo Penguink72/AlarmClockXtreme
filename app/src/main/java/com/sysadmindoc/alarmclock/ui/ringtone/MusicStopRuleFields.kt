@@ -7,7 +7,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,8 +44,8 @@ internal fun MusicStopRuleFields(
     alarm: Boolean = false
 ) {
     val context = LocalContext.current
-    var count by rememberSaveable { mutableStateOf(rule.completedTracks.toString()) }
-    var minutes by rememberSaveable { mutableStateOf(rule.elapsedMinutes.toString()) }
+    var count by remember { mutableStateOf(rule.completedTracks.toString()) }
+    var minutes by remember { mutableStateOf(rule.elapsedMinutes.toString()) }
     fun valid(mode: AlarmMusicStopMode, countText: String, minuteText: String): Boolean = when (mode) {
         AlarmMusicStopMode.AFTER_COMPLETED_TRACKS -> countText.toIntOrNull()?.let { it in 1..999 } == true
         AlarmMusicStopMode.AFTER_ELAPSED_MINUTES -> minuteText.toIntOrNull()?.let { it in 1..1440 } == true

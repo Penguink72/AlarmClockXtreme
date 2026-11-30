@@ -58,7 +58,7 @@ fun ScheduledMusicDialog(
     val existing by plans.collectAsStateWithLifecycle(initialValue = initial)
     var playlists by remember { mutableStateOf<List<MusicPlaylist>>(emptyList()) }
     var selectedPlaylist by remember { mutableStateOf(initial?.playlistId ?: MusicPlaylistRepository.SMART_ALL_PLAYLIST_ID) }
-    var startAtClock by remember { mutableStateOf(!initialPlayNow && initial != null) }
+    var startAtClock by remember { mutableStateOf(!initialPlayNow) }
     val now = remember { initial?.let {
         Instant.ofEpochMilli(it.startAtMillis).atZone(ZoneId.systemDefault()).toLocalTime()
     } ?: LocalTime.now() }
@@ -134,6 +134,7 @@ fun ScheduledMusicDialog(
                     }) {
                         Text(stringResource(R.string.music_schedule_start_choose, startHour, startMinute))
                     }
+                    Text(musicScheduleDate(ScheduledMusicController.nextLocalClock(startHour, startMinute)))
                 }
                 Text(bilingualStringResource(R.string.music_schedule_stop))
                 MusicStopRuleFields(
