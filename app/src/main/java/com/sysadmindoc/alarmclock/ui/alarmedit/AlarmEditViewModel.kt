@@ -13,6 +13,8 @@ import com.sysadmindoc.alarmclock.domain.AlarmScheduler
 import com.sysadmindoc.alarmclock.domain.LocationDismissPolicy
 import com.sysadmindoc.alarmclock.domain.AlarmSnoozeMusicModeStore
 import com.sysadmindoc.alarmclock.domain.AlarmMusicStopPrefs
+import com.sysadmindoc.alarmclock.domain.AlarmMusicStopRule
+import com.sysadmindoc.alarmclock.domain.AlarmMusicStopMode
 import com.sysadmindoc.alarmclock.domain.AlarmMusicStopPolicy
 import com.sysadmindoc.alarmclock.domain.AlarmSchedulingOutcome
 import com.sysadmindoc.alarmclock.domain.NextAlarmCalculator
@@ -119,7 +121,7 @@ data class AlarmEditUiState(
     // v1.4.0: Random ringtone pool (comma-separated URIs)
     val ringtonePool: String = "",
     val randomMusicEnabled: Boolean = false,
-    val musicStopAfterMinutes: Int = 0,
+    val musicStopRule: AlarmMusicStopRule = AlarmMusicStopRule(),
     // v1.5.0: Sunrise/sunset-relative firing (minutes offset; 0 = use fixed time)
     val solarOffsetMinutes: Int = 0,
     // v1.5.0: Solar-offset anchor: "SUNRISE" or "SUNSET"
@@ -288,7 +290,7 @@ class AlarmEditViewModel @Inject constructor(
                         holdToDismissEnabled = alarm.holdToDismissEnabled,
                         ringtonePool = alarm.ringtonePool,
                         randomMusicEnabled = alarm.randomMusicEnabled,
-                        musicStopAfterMinutes = AlarmMusicStopPrefs.get(context, alarmId),
+                        musicStopRule = AlarmMusicStopPrefs.getRule(context, alarmId),
                         solarOffsetMinutes = alarm.solarOffsetMinutes,
                         solarAnchor = alarm.solarAnchor,
                         vibrationDelaySeconds = alarm.vibrationDelaySeconds,
@@ -607,10 +609,31 @@ class AlarmEditViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(randomMusicEnabled = enabled)
     }
 
-    fun updateMusicStopAfterMinutes(minutes: Int) {
+    fun updateMusicStopMode(mode: AlarmMusicStopMode) {
         if (alarmSaveInFlight.get()) return
         _uiState.value = _uiState.value.copy(
-            musicStopAfterMinutes = AlarmMusicStopPolicy.sanitize(minutes)
+            musicStopRule = _uiState.value.musicStopRule.copy(mode = mode)
+        )
+    }
+
+    fun updateMusicStopTrackCount(count: Int) {
+        if (alarmSaveInFlight.get() || count !in 1..999) return
+        _uiState.value = _uiState.value.copy(
+            musicStopRule = _uiState.value.musicStopRule.copy(completedTracks = count)
+        )
+    }
+
+    fun updateMusicStopAfterMinutes(minutes: Int) {
+        if (alarmSaveInFlight.get() || minutes !in 1..1440) return
+        _uiState.value = _uiState.value.copy(
+            musicStopRule = _uiState.value.musicStopRule.copy(elapsedMinutes = minutes)
+        )
+    }
+
+    fun updateMusicStopClockTime(hour: Int, minute: Int) {
+        if (alarmSaveInFlight.get() || hour !in 0..23 || minute !in 0..59) return
+        _uiState.value = _uiState.value.copy(
+            musicStopRule = _uiState.value.musicStopRule.copy(stopHour = hour, stopMinute = minute)
         )
     }
 
@@ -991,7 +1014,7 @@ class AlarmEditViewModel @Inject constructor(
                     AlarmSnoozeMusicModeStore.get(context, alarmId)
                 } else null
                 val previousMusicStop = if (s.isEditing) {
-                    AlarmMusicStopPrefs.get(context, alarmId)
+                    AlarmMusicStopPrefs.getRule(context, alarmId)
                 } else null
                 val savedId = repository.save(alarm)
                 val savedAlarm = alarm.copy(
@@ -1004,8 +1027,8 @@ class AlarmEditViewModel @Inject constructor(
                     check(AlarmSnoozeMusicModeStore.save(
                         context, savedAlarm.id, musicDraft.snoozeMusicMode
                     )) { "Could not save snooze playback mode" }
-                    check(AlarmMusicStopPrefs.save(
-                        context, savedAlarm.id, s.musicStopAfterMinutes
+                    check(AlarmMusicStopPrefs.saveRule(
+                        context, savedAlarm.id, s.musicStopRule
                     )) { "Could not save alarm sound cutoff" }
                 } catch (musicSaveError: Exception) {
                     // A failed preference write can happen AFTER the music
@@ -1033,7 +1056,7 @@ class AlarmEditViewModel @Inject constructor(
                     }
                     runCatching {
                         if (previousMusicStop != null) {
-                            AlarmMusicStopPrefs.save(context, savedAlarm.id, previousMusicStop)
+                            AlarmMusicStopPrefs.saveRule(context, savedAlarm.id, previousMusicStop)
                         } else {
                             AlarmMusicStopPrefs.delete(context, savedAlarm.id)
                         }
