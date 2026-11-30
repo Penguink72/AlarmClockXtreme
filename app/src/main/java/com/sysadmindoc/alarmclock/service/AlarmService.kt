@@ -1534,7 +1534,7 @@ class AlarmService : Service() {
             if (!isMusicSessionActive(alarm, generation) || activeMusicSession.get() !== session ||
                 currentFireId != fireId) return@withContext
 
-            when (val next = session.selectFirstTrackAvoiding(active.uri)) {
+            when (val next = session.selectManualRandomTrackAvoiding(active.uri)) {
                 is NextAlarmTrackDecision.PlayTrack ->
                     startMedia3MusicTrack(alarm, session, next.candidate, generation)
                 is NextAlarmTrackDecision.FallbackToDefaultTone ->
