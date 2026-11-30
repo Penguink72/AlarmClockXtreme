@@ -18,7 +18,12 @@ class ScheduledMusicReceiver : BroadcastReceiver() {
         when (intent.action) {
             ScheduledMusicController.ACTION_START -> {
                 if (plan.status != "ARMED" && plan.status != "ARMED_INEXACT") return
-                val lag = System.currentTimeMillis() - plan.startAtMillis
+                val now = System.currentTimeMillis()
+                if (plan.clockWindowExpired(now)) {
+                    ScheduledMusicController.mark(context, token, "MISSED_STOP_WINDOW")
+                    return
+                }
+                val lag = now - plan.startAtMillis
                 if (lag > 15L * 60L * 1000L) {
                     ScheduledMusicController.mark(context, token, "MISSED_TOO_LATE")
                     return

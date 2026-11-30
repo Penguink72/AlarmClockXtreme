@@ -44,4 +44,6 @@
     <string name="music_panel_stop_now">Stop now</string>
     <string name="music_panel_completed">Completed %1$d / %2$d songs</string>
     <string name="music_panel_preempted">Stopped by another music player</string>
+    <string name="music_panel_start_expired">Selected start time has passed. Choose a new time.</string>
+    <string name="music_panel_missed_window">The scheduled stop time has already passed; playback was skipped.</string>
 </resources>

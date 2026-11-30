@@ -37,6 +37,7 @@ import com.sysadmindoc.alarmclock.domain.ScheduledMusicController
 import com.sysadmindoc.alarmclock.domain.ScheduledMusicPlan
 import com.sysadmindoc.alarmclock.ui.components.bilingualStringResource
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -59,11 +60,22 @@ fun ScheduledMusicDialog(
     var playlists by remember { mutableStateOf<List<MusicPlaylist>>(emptyList()) }
     var selectedPlaylist by remember { mutableStateOf(initial?.playlistId ?: MusicPlaylistRepository.SMART_ALL_PLAYLIST_ID) }
     var startAtClock by remember { mutableStateOf(!initialPlayNow) }
-    val now = remember { initial?.let {
-        Instant.ofEpochMilli(it.startAtMillis).atZone(ZoneId.systemDefault()).toLocalTime()
-    } ?: LocalTime.now() }
-    var startHour by remember { mutableStateOf(now.hour) }
-    var startMinute by remember { mutableStateOf(now.minute) }
+    val defaultClock = remember { LocalTime.now().plusMinutes(1) }
+    val initialStart = remember {
+        initial?.takeIf { it.status in setOf("ARMED", "ARMED_INEXACT") &&
+            it.startAtMillis > System.currentTimeMillis() }?.startAtMillis
+            ?: ScheduledMusicController.nextLocalClock(defaultClock.hour, defaultClock.minute)
+    }
+    var selectedStartAt by remember { mutableStateOf(initialStart) }
+    val chosenClock = Instant.ofEpochMilli(selectedStartAt).atZone(ZoneId.systemDefault()).toLocalTime()
+    var currentMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    val expired = startAtClock && selectedStartAt <= currentMillis
+    LaunchedEffect(Unit) {
+        while (true) {
+            currentMillis = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
     var rule by remember { mutableStateOf(initial?.stopRule ?: AlarmMusicStopRule()) }
     var valid by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
@@ -125,19 +137,20 @@ fun ScheduledMusicDialog(
                 if (startAtClock) {
                     OutlinedButton(onClick = {
                         android.app.TimePickerDialog(context, { _, h, m ->
-                            startHour = h
-                            startMinute = m
-                        }, startHour, startMinute, true).show()
+                            selectedStartAt = ScheduledMusicController.nextLocalClock(h, m)
+                            currentMillis = System.currentTimeMillis()
+                            failed = false
+                        }, chosenClock.hour, chosenClock.minute, true).show()
                     }) {
-                        Text(stringResource(R.string.music_schedule_start_choose, startHour, startMinute))
+                        Text(bilingualStringResource(R.string.music_schedule_start_choose, chosenClock.hour, chosenClock.minute))
                     }
-                    Text(musicScheduleDate(ScheduledMusicController.nextLocalClock(startHour, startMinute)))
+                    Text(musicScheduleDate(selectedStartAt))
+                    if (expired) Text(bilingualStringResource(R.string.music_panel_start_expired))
                 }
                 Text(bilingualStringResource(R.string.music_schedule_stop))
                 MusicStopRuleFields(
                     rule, { rule = it }, { valid = it },
-                    startAtMillis = if (startAtClock) ScheduledMusicController.nextLocalClock(startHour, startMinute)
-                        else System.currentTimeMillis()
+                    startAtMillis = if (startAtClock) selectedStartAt else currentMillis
                 )
                 if (existing != null) {
                     Text(bilingualStringResource(R.string.music_panel_replace_note))
@@ -161,17 +174,19 @@ fun ScheduledMusicDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = valid && playlists.any {
+                enabled = valid && !expired && playlists.any {
                     it.playlistId == selectedPlaylist && it.playableTrackCount > 0
                 },
                 onClick = {
-                    val startAt = if (startAtClock) {
-                        ScheduledMusicController.nextLocalClock(startHour, startMinute)
-                    } else System.currentTimeMillis()
-                    failed = !ScheduledMusicController.schedule(
-                        context, selectedPlaylist, startAt, rule
-                    )
-                    if (!failed) onDismiss()
+                    val now = System.currentTimeMillis()
+                    currentMillis = now
+                    if (!startAtClock || selectedStartAt > now) {
+                        val startAt = if (startAtClock) selectedStartAt else now
+                        failed = !ScheduledMusicController.schedule(
+                            context, selectedPlaylist, startAt, rule
+                        )
+                        if (!failed) onDismiss()
+                    }
                 }
             ) {
                 Text(bilingualStringResource(if (startAtClock) R.string.music_schedule_save else R.string.music_schedule_start_now))

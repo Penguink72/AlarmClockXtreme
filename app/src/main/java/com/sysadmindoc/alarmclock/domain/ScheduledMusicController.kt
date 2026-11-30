@@ -30,7 +30,14 @@ data class ScheduledMusicPlan(
     val startAtMillis: Long,
     val stopRule: AlarmMusicStopRule,
     val status: String = "ARMED"
-)
+) {
+    /** The advertised stop time belongs to the scheduled start, not a delayed audio callback. */
+    fun clockDeadline(zone: ZoneId = ZoneId.systemDefault()): Long? =
+        stopRule.stopDeadlineAfter(startAtMillis, zone)
+
+    fun clockWindowExpired(nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean =
+        clockDeadline(zone)?.let { nowMillis >= it } == true
+}
 
 object ScheduledMusicController {
     const val ACTION_START = "com.sysadmindoc.alarmclock.MUSIC_SCHEDULE_START"
@@ -137,7 +144,7 @@ object ScheduledMusicController {
         if (!stored) return false
         val plan = read(context) ?: return false
         return try {
-            if (startAtMillis <= System.currentTimeMillis() + 1000L) {
+            if (startAtMillis <= System.currentTimeMillis()) {
                 startNow(context, plan)
             } else {
                 register(context, ACTION_START, startAtMillis, token, START_REQUEST_CODE)

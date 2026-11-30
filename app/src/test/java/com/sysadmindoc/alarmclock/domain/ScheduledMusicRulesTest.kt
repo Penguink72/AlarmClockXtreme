@@ -34,6 +34,23 @@ class ScheduledMusicRulesTest {
         assertEquals(at(2026, 12, 1, 18, 45), rule.stopDeadlineAfter(at(2026, 12, 1, 11, 20), tz))
     }
 
+    @Test fun lateStartDoesNotRollFixedStopToTomorrow() {
+        val plan = ScheduledMusicPlan("test", "all", at(2026, 12, 1, 11, 19),
+            AlarmMusicStopRule(mode = AlarmMusicStopMode.AT_LOCAL_TIME, stopHour = 11, stopMinute = 20))
+        assertEquals(at(2026, 12, 1, 11, 20), plan.clockDeadline(tz))
+        assertTrue(!plan.clockWindowExpired(at(2026, 12, 1, 11, 19), tz))
+        assertTrue(plan.clockWindowExpired(at(2026, 12, 1, 11, 20), tz))
+        assertTrue(plan.clockWindowExpired(at(2026, 12, 1, 11, 21), tz))
+    }
+
+    @Test fun scheduledClockWindowCanCrossMidnightWithoutExtending() {
+        val plan = ScheduledMusicPlan("test", "all", at(2026, 12, 1, 23, 50),
+            AlarmMusicStopRule(mode = AlarmMusicStopMode.AT_LOCAL_TIME, stopHour = 0, stopMinute = 10))
+        assertEquals(at(2026, 12, 2, 0, 10), plan.clockDeadline(tz))
+        assertTrue(!plan.clockWindowExpired(at(2026, 12, 2, 0, 9), tz))
+        assertTrue(plan.clockWindowExpired(at(2026, 12, 2, 0, 11), tz))
+    }
+
     @Test fun durationAndTrackRulesDoNotProduceWallClockDeadline() {
         assertNull(AlarmMusicStopRule(mode = AlarmMusicStopMode.AFTER_COMPLETED_TRACKS)
             .stopDeadlineAfter(at(2026, 12, 1, 11, 20), tz))

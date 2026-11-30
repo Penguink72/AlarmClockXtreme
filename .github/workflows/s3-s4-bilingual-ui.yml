@@ -1,22 +1,28 @@
-name: ACX S3/S4 persisted language settings and bilingual runtime
+name: ACX Android preview APK
 
 on:
   push:
-    branches: [feature/acx-s3-s4-dual-language-ui-20261123, fix/acx-s3s4-apk-install-20261123, fix/acx-visible-localization-fallbacks-20261123, hotfix/acx-screen-off-alarm-audio-20261126, hotfix/acx-locked-screen-p1-p2-20261126, feature/acx-firing-nowplaying-v1-20261126, feature/acx-firing-nowplaying-v2-20261126, feature/acx-alarm-next-stop-n1-n2-20261130, feature/acx-music-stop-rules-clock-20261201, feature/acx-v170-music-panel-20261201]
+    branches: [preview/android-release]
     paths:
-      - "app/src/main/**"
-      - "app/src/debug/**"
-      - "app/src/test/java/com/sysadmindoc/alarmclock/ui/components/BilingualUiOptionsTest.kt"
-      - "app/src/test/java/com/sysadmindoc/alarmclock/util/AppLanguageManagerTest.kt"
-      - "docs/localization/ACX-S3-S4*"
+      - "app/**"
+      - "release/preview-version.txt"
+      - "scripts/check-preview-version.sh"
       - ".github/workflows/s3-s4-bilingual-ui.yml"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
   workflow_dispatch:
+
+concurrency:
+  group: acx-android-preview-release
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   android-native-trilingual-and-dual-ui:
+    if: github.ref == 'refs/heads/preview/android-release'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -24,6 +30,20 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Resolve single preview version and reject reuse or downgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(cat release/preview-version.txt)"
+          bash scripts/check-preview-version.sh "$version"
+          short_sha="$(git rev-parse --short=7 HEAD)"
+          {
+            echo "PREVIEW_VERSION_CODE=$version"
+            echo "PREVIEW_TAG=s3-s4-debug-v${version}-${short_sha}"
+            echo "PREVIEW_APK_NAME=AlarmClockXtreme-S3S4-v${version}-debug.apk"
+          } >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -306,7 +326,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash ./gradlew :app:assembleFdroidDebug -PciVersionCode=170 --no-daemon --stacktrace
+          bash ./gradlew :app:assembleFdroidDebug -PciVersionCode="$PREVIEW_VERSION_CODE" --no-daemon --stacktrace
           test -s app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
       - name: Verify APK package, version and persistent upgrade signing
         id: apk_meta
@@ -329,8 +349,8 @@ jobs:
             echo "ERROR: Unexpected package name: $PKG_NAME"
             exit 1
           fi
-          if [[ "$VERSION_CODE" != "170" ]]; then
-            echo "ERROR: Expected alarm reliability versionCode=170 (must exceed v169), got: $VERSION_CODE"
+          if [[ "$VERSION_CODE" != "$PREVIEW_VERSION_CODE" ]]; then
+            echo "ERROR: Expected preview versionCode=$PREVIEW_VERSION_CODE, got: $VERSION_CODE"
             exit 1
           fi
           APKSIGNER_OUT="$("${BUILD_TOOLS_DIR}/apksigner" verify --verbose --print-certs "$APK_PATH")"
@@ -356,14 +376,6 @@ jobs:
             exit 1
           fi
           printf 'commit=%s\napplicationId=%s\nversionCode=%s\nversionName=%s\napk_sha256=%s\nsigning_cert_sha256=%s\n' "$COMMIT_SHA" "$PKG_NAME" "$VERSION_CODE" "$VERSION_NAME" "$APK_SHA256" "$ACTUAL_UPGRADE_CERT" > app/build/outputs/apk/fdroid/debug/apk-metadata.txt
-      - name: Publish S3/S4 test APK only, not an official signed release
-        uses: actions/upload-artifact@v4
-        with:
-          name: acx-v170-music-panels-fdroid-debug-apk
-          path: |
-            app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
-            app/build/outputs/apk/fdroid/debug/apk-metadata.txt
-          retention-days: 14
       - name: Verify six ordered bilingual language pairs and native selection decisions
         shell: bash
         run: |
@@ -434,37 +446,53 @@ jobs:
           git diff --exit-code origin/feature/acx-s1-s2-simplified-locales-20261123...HEAD -- app/src/main/java/com/sysadmindoc/alarmclock/data/local
           echo "Now Playing display and metadata lookup changed after the previously validated alarm reliability hotfix."
           echo "Room schema, music library and playback source selection remain untouched."
+      - name: Prepare verified preview APK and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="app/build/outputs/apk/fdroid/debug"
+          cp "$out/app-fdroid-debug.apk" "$out/$PREVIEW_APK_NAME"
+          printf 'apk_bytes=%s\nregression_tests=passed\n' "$(stat -c%s "$out/$PREVIEW_APK_NAME")" >> "$out/apk-metadata.txt"
+          previous="$(git tag --merged HEAD --list 's3-s4-debug-v*' --sort=-version:refname | head -n 1 || true)"
+          {
+            echo "Development preview only; versionCode $PREVIEW_VERSION_CODE. Not a production release."
+            echo "Commit: $(git rev-parse HEAD)"
+            echo "Persistent upgrade signing certificate verified. Targeted CI tests passed; device acceptance remains separate."
+            echo
+            echo "Changes:"
+            if [[ -n "$previous" ]]; then
+              git log --no-merges --format='- %s (%h)' "$previous..HEAD"
+            else
+              git log -1 --format='- %s (%h)'
+            fi
+          } > "$out/release-notes.md"
+      - name: Upload verified preview APK after regression checks
+        uses: actions/upload-artifact@v4
+        with:
+          name: acx-v${{ env.PREVIEW_VERSION_CODE }}-fdroid-debug-apk
+          path: |
+            app/build/outputs/apk/fdroid/debug/${{ env.PREVIEW_APK_NAME }}
+            app/build/outputs/apk/fdroid/debug/apk-metadata.txt
+            app/build/outputs/apk/fdroid/debug/release-notes.md
+          retention-days: 14
       - name: Publish direct-download APK as development prerelease
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          short_sha="${GITHUB_SHA:0:7}"
-          tag="s3-s4-debug-v170-${short_sha}"
-          cp "app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk" "app/build/outputs/apk/fdroid/debug/AlarmClockXtreme-S3S4-v170-debug.apk"
-          apk="app/build/outputs/apk/fdroid/debug/AlarmClockXtreme-S3S4-v170-debug.apk"
-          # App compilation, unit tests, and signed APK verification are hard
-          # release gates. Repository release creation is a separate permission:
-          # some GITHUB_TOKEN installations return 403 despite contents:write.
-          # The already-uploaded Actions artifact remains the verified fallback.
-          published=false
-          if gh release view "$tag" >/dev/null 2>&1; then
-            if gh release upload "$tag" "$apk" --clobber; then
-              published=true
-            fi
+          bash scripts/check-preview-version.sh "$PREVIEW_VERSION_CODE"
+          out="app/build/outputs/apk/fdroid/debug"
+          apk="$out/$PREVIEW_APK_NAME"
+          if gh release create "$PREVIEW_TAG" "$apk" "$out/apk-metadata.txt" \
+            --target "$(git rev-parse HEAD)" \
+            --title "AlarmClockXtreme V$PREVIEW_VERSION_CODE (${GITHUB_SHA:0:7})" \
+            --notes-file "$out/release-notes.md" \
+            --prerelease; then
+            actual="$(gh release view "$PREVIEW_TAG" --json assets --jq '.assets[].name')"
+            grep -Fx "$PREVIEW_APK_NAME" <<< "$actual"
+            echo "Direct APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/$PREVIEW_TAG/$PREVIEW_APK_NAME" >> "$GITHUB_STEP_SUMMARY"
           else
-            if gh release create "$tag" "$apk" \
-              --target "$GITHUB_SHA" \
-              --title "AlarmClockXtreme V170 Music Control Panels ($short_sha)" \
-              --notes "Development test build only. VersionCode 170, persistent debug signing certificate matched against Preview 3 v148. Not a production release." \
-              --prerelease; then
-              published=true
-            fi
-          fi
-          if [[ "$published" == true ]] && gh release view "$tag" --json assets --jq '.assets[] | select(.name=="AlarmClockXtreme-S3S4-v170-debug.apk") | .name' | grep -Fx "AlarmClockXtreme-S3S4-v170-debug.apk"; then
-            echo "Direct APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/AlarmClockXtreme-S3S4-v170-debug.apk" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "GitHub Release unavailable (Actions token permission). Verified APK is in the workflow's uploaded artifact; do not claim a direct Release URL." >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::GitHub Release unavailable; signed APK artifact was uploaded and validated."
+            echo "::warning::Release creation failed; verified APK and metadata are in the Actions artifact. No direct Release URL claimed."
+            echo "Verified APK artifact only; Release creation failed." >> "$GITHUB_STEP_SUMMARY"
           fi

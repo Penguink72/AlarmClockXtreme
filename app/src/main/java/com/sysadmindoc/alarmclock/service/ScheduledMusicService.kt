@@ -182,6 +182,14 @@ class ScheduledMusicService : Service() {
                     stopSession("FGS_DENIED")
                     return START_NOT_STICKY
                 }
+                val clockDeadline = plan.clockDeadline()
+                if (clockDeadline != null) {
+                    if (clockDeadline <= System.currentTimeMillis()) {
+                        stopSession("MISSED_STOP_WINDOW")
+                        return START_NOT_STICKY
+                    }
+                    armDeadline(plan, clockDeadline)
+                }
                 ScheduledMusicController.mark(this, requestedToken, "LOADING")
                 val generation = sessionGeneration
                 scope.launch {
@@ -191,6 +199,10 @@ class ScheduledMusicService : Service() {
                     while (isActive && token == requestedToken && !stopped) {
                         if (AlarmService.activeAlarm.get() != null) {
                             stopSession("PREEMPTED_BY_WAKE_ALARM")
+                            break
+                        }
+                        if (deadlineMillis?.let { System.currentTimeMillis() >= it } == true) {
+                            stopSession("REACHED_STOP_TIME")
                             break
                         }
                         publishProgress(plan)
@@ -231,6 +243,10 @@ class ScheduledMusicService : Service() {
             stopSession("PREEMPTED_BY_WAKE_ALARM")
             return
         }
+        if (deadlineMillis?.let { System.currentTimeMillis() >= it } == true) {
+            stopSession("REACHED_STOP_TIME")
+            return
+        }
         val others = entries.filterNot { it.trackUri == selectedUri }
         val candidate = (others.ifEmpty { entries }).random(Random.Default)
         selectedUri = candidate.trackUri
@@ -258,6 +274,10 @@ class ScheduledMusicService : Service() {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (isPlaying && trackGeneration == sessionGeneration &&
                         token == plan.token && !stopped && !pausedByUser) {
+                        if (deadlineMillis?.let { System.currentTimeMillis() >= it } == true) {
+                            stopSession("REACHED_STOP_TIME")
+                            return
+                        }
                         val first = trackStarted.compareAndSet(false, true)
                         failedTracks = 0
                         currentTitle = candidate.displayTitle
@@ -323,14 +343,13 @@ class ScheduledMusicService : Service() {
     private fun armStopRule(plan: ScheduledMusicPlan) {
         if (firstAudioStartedAt != 0L) return
         firstAudioStartedAt = System.currentTimeMillis()
-        val deadlineAt = when (plan.stopRule.mode) {
-            AlarmMusicStopMode.AFTER_ELAPSED_MINUTES ->
-                firstAudioStartedAt + plan.stopRule.elapsedMinutes * 60_000L
-            AlarmMusicStopMode.AT_LOCAL_TIME ->
-                plan.stopRule.stopDeadlineAfter(firstAudioStartedAt)
-            else -> null
-        } ?: return
+        if (plan.stopRule.mode == AlarmMusicStopMode.AFTER_ELAPSED_MINUTES) {
+            armDeadline(plan, firstAudioStartedAt + plan.stopRule.elapsedMinutes * 60_000L)
+        }
+    }
 
+    private fun armDeadline(plan: ScheduledMusicPlan, deadlineAt: Long) {
+        deadlineJob?.cancel()
         deadlineMillis = deadlineAt
         ScheduledMusicController.armStop(this, plan.token, deadlineAt)
         deadlineJob = scope.launch {

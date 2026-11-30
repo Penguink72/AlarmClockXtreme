@@ -44,4 +44,6 @@
     <string name="music_panel_stop_now">立即停止</string>
     <string name="music_panel_completed">已完整播放 %1$d / %2$d 首</string>
     <string name="music_panel_preempted">已由其他音樂播放操作停止</string>
+    <string name="music_panel_start_expired">選定的開始時間已過，請重新選擇時間。</string>
+    <string name="music_panel_missed_window">指定停止時刻已過，本次不播放。</string>
 </resources>

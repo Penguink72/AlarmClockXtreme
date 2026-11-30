@@ -20,6 +20,7 @@ internal fun musicScheduleStatus(status: String): String = bilingualStringResour
     status == "LOADING" -> R.string.music_schedule_loading
     status == "PLAYING" -> R.string.music_panel_playing
     status == "PAUSED" -> R.string.music_panel_paused
+    status == "MISSED_STOP_WINDOW" -> R.string.music_panel_missed_window
     status.startsWith("COMPLETED_") || status == "REACHED_STOP_TIME" || status == "STOPPED_BY_SCHEDULE" -> R.string.music_panel_finished
     status.contains("WAKE_ALARM") -> R.string.music_panel_alarm_priority
     status == "PREEMPTED_BY_MANUAL_AUDIO" -> R.string.music_panel_preempted
