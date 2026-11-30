@@ -57,6 +57,7 @@ import com.sysadmindoc.alarmclock.domain.AlarmMusicSessionId
 import com.sysadmindoc.alarmclock.domain.NextAlarmTrackDecision
 import com.sysadmindoc.alarmclock.domain.OnCallDndOverride
 import com.sysadmindoc.alarmclock.domain.AlarmScheduler
+import com.sysadmindoc.alarmclock.domain.AlarmMusicStopPrefs
 import com.sysadmindoc.alarmclock.domain.PlaybackTrackCandidate
 import com.sysadmindoc.alarmclock.domain.SnoozeCapOutcome
 import com.sysadmindoc.alarmclock.domain.SnoozeCapPolicy
@@ -116,6 +117,7 @@ class AlarmService : Service() {
         const val ACTION_PRODUCTION_TEST_DISMISS = "com.sysadmindoc.alarmclock.B2_TEST_DISMISS"
         const val EXTRA_PRODUCTION_TEST_SESSION_ID = "b2_test_session_id"
         const val ACTION_SNOOZE = "com.sysadmindoc.alarmclock.SNOOZE"
+        const val ACTION_NEXT_MUSIC = "com.sysadmindoc.alarmclock.NEXT_MUSIC"
         const val ACTION_DISMISS = "com.sysadmindoc.alarmclock.DISMISS"
         const val ACTION_SET_CHALLENGE_DUCKING =
             "com.sysadmindoc.alarmclock.SET_CHALLENGE_DUCKING"
@@ -238,6 +240,7 @@ class AlarmService : Service() {
     private var currentScheduledAt: Long = 0L
     private var alarmFiredAt: Long = 0
     private var autoSilenceJob: Job? = null
+    private var musicStopJob: Job? = null
     private var backupSoundJob: Job? = null
     @Volatile
     private var backupSoundOriginalAlarmVolume: Int? = null
@@ -260,6 +263,10 @@ class AlarmService : Service() {
     // otherwise leak orphaned playback instances.
     private val audioStarting = AtomicBoolean(false)
     private val musicSessionGeneration = AtomicLong(0L)
+    // A manually skipped Media3 player may still dispatch an onEnded callback.
+    // The per-track epoch prevents that old callback advancing a second time.
+    private val musicTrackEpoch = AtomicLong(0L)
+    private val manualNextInFlight = AtomicBoolean(false)
     private val activeMusicSession = AtomicReference<AlarmMusicSession?>(null)
     private data class ActiveMusicPlayback(
         val alarmId: Long,
@@ -417,6 +424,25 @@ class AlarmService : Service() {
                     // the notification via nm.notify() with the labelled version.
                     startForegroundWithPlaceholder()
                     serviceScope.launch { startAlarm(alarmId) }
+                }
+            }
+            ACTION_NEXT_MUSIC -> {
+                // Music changes may not dismiss, snooze, reschedule or mutate
+                // wake challenges. Require this exact active firing occurrence.
+                if (activeProductionTestSessionId != null) return START_NOT_STICKY
+                val requestedAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
+                val requestedFireId = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_FIRE_ID).orEmpty()
+                val snapshot = activeAlarm.get()
+                if (snapshot != null && requestedAlarmId == snapshot.alarmId &&
+                    requestedFireId.isNotBlank() && requestedFireId == snapshot.fireId &&
+                    manualNextInFlight.compareAndSet(false, true)) {
+                    serviceScope.launch {
+                        try {
+                            skipCurrentMusicTrack(requestedAlarmId, requestedFireId)
+                        } finally {
+                            manualNextInFlight.set(false)
+                        }
+                    }
                 }
             }
             ACTION_SNOOZE -> {
@@ -962,6 +988,46 @@ class AlarmService : Service() {
             displayTime = wireAlarmTime(alarm), fireId = currentFireId
         )
 
+        // Per-alarm music duration is separate from the missed-alarm policy:
+        // stop sound, keep the firing occurrence active, and do not call
+        // alarmScheduler.handleAlarmFired or send a dismissed/missed event.
+        if (alarm.randomMusicEnabled) {
+            val stopAfter = AlarmMusicStopPrefs.get(this, alarm.id)
+            if (stopAfter > 0) {
+                val fireForStop = currentFireId
+                val alarmIdForStop = alarm.id
+                val targetAt = alarmFiredAt + stopAfter * 60_000L
+                musicStopJob?.cancel()
+                musicStopJob = serviceScope.launch {
+                    delay((targetAt - System.currentTimeMillis()).coerceAtLeast(0L))
+                    // Occurrence identity and playback teardown must be
+                    // indivisible with the main-thread start command.
+                    withContext(Dispatchers.Main.immediate) {
+                        val active = activeAlarm.get()
+                        if (active?.alarmId == alarmIdForStop && active.fireId == fireForStop &&
+                            currentAlarmId == alarmIdForStop && currentFireId == fireForStop) {
+                            musicStopJob = null
+                            stopAlarmPlayback()
+                            MusicPlaybackState.updateNowPlaying(
+                                NowPlayingInfo(
+                                    title = getString(R.string.firing_music_timed_stopped),
+                                    source = NowPlayingSource.UNKNOWN
+                                )
+                            )
+                            recordIncidentAsync(
+                                type = AlarmIncidentEvent.TYPE_AUDIO,
+                                status = AlarmIncidentEvent.STATUS_SUCCEEDED,
+                                reasonCode = "ALARM_MUSIC_STOPPED_AFTER_${stopAfter}_MINUTES",
+                                source = "AlarmService"
+                            )
+                            // Remain actionable, without holding CPU awake.
+                            runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+                        }
+                    }
+                }
+            }
+        }
+
         // Auto-silence after timeout - records as missed.
         // Continuous music alarms (alarm.randomMusicEnabled) deliberately ignore
         // global autoSilenceMinutes so tracks continue playing across songs until
@@ -1442,6 +1508,41 @@ class AlarmService : Service() {
         }
     }
 
+    private suspend fun skipCurrentMusicTrack(alarmId: Long, fireId: String) {
+        val session = activeMusicSession.get() ?: return
+        val generation = musicSessionGeneration.get()
+        val active = activeMusicPlayback.get() ?: return // Do not skip a track still preparing.
+        val alarm = repository.getById(alarmId)?.sanitized() ?: return
+        // onStartCommand replaces the active fire on the main thread. Switch
+        // tracks on the same dispatcher so a new alarm cannot be preempted
+        // between verifying its identity and releasing its Media3 player.
+        withContext(Dispatchers.Main.immediate) {
+            if (!alarm.randomMusicEnabled || !isMusicSessionActive(alarm, generation) ||
+                activeMusicSession.get() !== session ||
+                active.alarmId != alarmId || active.fireId != fireId ||
+                currentFireId != fireId || alarmPlayback !== active.playback) return@withContext
+
+            // Invalidate callback work BEFORE stopping the old player.
+            musicTrackEpoch.incrementAndGet()
+            cancelPlaybackWatchdog()
+            volumeJob?.cancel()
+            volumeJob = null
+            activeMusicPlayback.compareAndSet(active, null)
+            alarmPlayback = null
+            MusicPlaybackState.updateTitle(null)
+            active.playback.stopAndRelease()
+            if (!isMusicSessionActive(alarm, generation) || activeMusicSession.get() !== session ||
+                currentFireId != fireId) return@withContext
+
+            when (val next = session.selectManualRandomTrackAvoiding(active.uri)) {
+                is NextAlarmTrackDecision.PlayTrack ->
+                    startMedia3MusicTrack(alarm, session, next.candidate, generation)
+                is NextAlarmTrackDecision.FallbackToDefaultTone ->
+                    startMusicDefaultFallback(alarm)
+            }
+        }
+    }
+
     private fun startNextSessionMusicTrack(
         alarm: Alarm,
         session: AlarmMusicSession,
@@ -1476,6 +1577,7 @@ class AlarmService : Service() {
         restorePositionMs: Long? = null
     ) {
         try {
+            val trackEpoch = musicTrackEpoch.incrementAndGet()
             val fadeInMs = alarm.gradualVolumeSeconds * 1000L
             playbackRampGain = if (fadeInMs > 0) 0f else 1f
             MusicPlaybackState.updateTitle(null)
@@ -1488,6 +1590,7 @@ class AlarmService : Service() {
             var playbackRef: AlarmPlaybackPlayer? = null
             val playbackStarted = AtomicBoolean(false)
             val trackLogged = AtomicBoolean(false)
+            val trackTransitionOnce = AtomicBoolean(false)
             val fireId = currentFireId
             val playback = createMedia3Playback(
                 mediaItem = MediaItem.fromUri(Uri.parse(candidate.uri)),
@@ -1499,13 +1602,15 @@ class AlarmService : Service() {
                     // READY only means the media is buffered. Playback can still
                     // be suppressed without sound, so the start watchdog stays
                     // armed until onIsPlayingChanged(true) (onStarted) arrives.
-                    if (!isMusicSessionActive(alarm, generation)) return@onReady
+                    if (!isMusicSessionActive(alarm, generation) ||
+                        musicTrackEpoch.get() != trackEpoch) return@onReady
                     if (alarm.overrideSystemVolume) setConfiguredAlarmStreamVolume(alarm)
                     updateAlarmMediaSessionState(PlaybackState.STATE_PLAYING)
                 },
                 onStarted = {
                     if (isMusicSessionActive(alarm, generation) &&
                         activeMusicSession.get() === session &&
+                        musicTrackEpoch.get() == trackEpoch &&
                         trackLogged.compareAndSet(false, true)
                     ) {
                         playbackStarted.set(true)
@@ -1559,7 +1664,9 @@ class AlarmService : Service() {
                     }
                 },
                 onEnded = {
-                    if (isMusicSessionActive(alarm, generation) && activeMusicSession.get() === session) {
+                    if (isMusicSessionActive(alarm, generation) && activeMusicSession.get() === session &&
+                        musicTrackEpoch.get() == trackEpoch &&
+                        trackTransitionOnce.compareAndSet(false, true)) {
                         cancelPlaybackWatchdog()
                         volumeJob?.cancel()
                         volumeJob = null
@@ -1581,7 +1688,9 @@ class AlarmService : Service() {
                     }
                 },
                 onError = { error ->
-                    if (isMusicSessionActive(alarm, generation) && activeMusicSession.get() === session) {
+                    if (isMusicSessionActive(alarm, generation) && activeMusicSession.get() === session &&
+                        musicTrackEpoch.get() == trackEpoch &&
+                        trackTransitionOnce.compareAndSet(false, true)) {
                         cancelPlaybackWatchdog()
                         volumeJob?.cancel()
                         volumeJob = null
@@ -1608,7 +1717,8 @@ class AlarmService : Service() {
                     )
                 )
             }
-            if (!isMusicSessionActive(alarm, generation) || activeMusicSession.get() !== session) {
+            if (!isMusicSessionActive(alarm, generation) || activeMusicSession.get() !== session ||
+                musicTrackEpoch.get() != trackEpoch) {
                 playback.stopAndRelease()
                 return
             }
@@ -1618,7 +1728,9 @@ class AlarmService : Service() {
                 playback = playback,
                 playbackStarted = playbackStarted,
                 onStartTimeout = {
-                    if (isMusicSessionActive(alarm, generation) && activeMusicSession.get() === session) {
+                    if (isMusicSessionActive(alarm, generation) && activeMusicSession.get() === session &&
+                        musicTrackEpoch.get() == trackEpoch &&
+                        trackTransitionOnce.compareAndSet(false, true)) {
                         Log.w(TAG, "Skipping alarm music track that did not start: ${candidate.uri}")
                         skipFailedMusicTrack(alarm, session, candidate, generation, "START_TIMEOUT")
                     }
@@ -3228,7 +3340,10 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarmPlayback() {
+        musicStopJob?.cancel()
+        musicStopJob = null
         musicSessionGeneration.incrementAndGet()
+        musicTrackEpoch.incrementAndGet()
         activeMusicSession.set(null)
         activeMusicPlayback.set(null)
         failedMusicUris.clear()

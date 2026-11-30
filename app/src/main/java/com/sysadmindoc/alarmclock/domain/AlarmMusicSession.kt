@@ -233,6 +233,26 @@ class AlarmMusicSession(
         return NextAlarmTrackDecision.PlayTrack(next)
     }
 
+    /**
+     * Explicit next-song gesture overrides the normal playlist order:
+     * draw randomly from *currently eligible* unique tracks and never
+     * pick the currently playing URI if another option exists. Automatic
+     * end-of-track progression still follows the user's saved strategy.
+     */
+    fun selectManualRandomTrackAvoiding(
+        interruptedUri: String,
+        random: Random = Random.Default
+    ): NextAlarmTrackDecision {
+        val eligible = snapshot.eligibleEntries(failedUriSnapshot())
+            .distinctBy { it.uri }
+        val otherTracks = eligible.filterNot { it.uri == interruptedUri }
+        val choices = otherTracks.ifEmpty { eligible }
+        if (choices.isEmpty()) {
+            return NextAlarmTrackDecision.FallbackToDefaultTone("NO_ELIGIBLE_MUSIC_TRACKS")
+        }
+        return NextAlarmTrackDecision.PlayTrack(choices[random.nextInt(choices.size)])
+    }
+
     fun onTrackStarted(candidate: PlaybackTrackCandidate) {
         consecutiveFailures.set(0)
         policy.onTrackStarted(candidate)

@@ -323,6 +323,7 @@ class AlarmFiringActivity : ComponentActivity() {
                 AlarmFiringScreen(
                     onDismiss = { dismiss() },
                     onSnooze = { snooze() },
+                    onNextTrack = { nextMusicTrack() },
                     onSnoozeCustom = { minutes -> snooze(minutes) },
                     onSnoozeUntil = { snoozeAtMillis -> snooze(snoozeAtMillis = snoozeAtMillis) },
                     onTakePhoto = { launchPhotoCapture() },
@@ -675,6 +676,21 @@ class AlarmFiringActivity : ComponentActivity() {
                 true
             }
             else -> super.onKeyDown(keyCode, event)
+        }
+    }
+
+    /** A media-control request only. Never dismisses/snoozes the alarm. */
+    private fun nextMusicTrack() {
+        if (alarmId <= 0L || fireId.isBlank() || dismissRequestInFlight ||
+            snoozeRequestInFlight) return
+        val active = AlarmService.activeAlarm.get() ?: return
+        if (active.alarmId != alarmId || active.fireId != fireId) return
+        runCatching {
+            startService(
+                AlarmFireDismissContract.nextMusicServiceIntent(this, alarmId, scheduledAt, fireId)
+            )
+        }.onFailure { error ->
+            android.util.Log.w("AlarmFiringActivity", "Next music request failed", error)
         }
     }
 

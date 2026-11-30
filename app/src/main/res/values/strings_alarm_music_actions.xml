@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="firing_next_music">Next song</string>
+    <string name="firing_next_music_swipe">Swipe up on the song title for another track</string>
+    <string name="alarm_music_stop_label">Stop alarm music after</string>
+    <string name="alarm_music_stop_never">Until dismissed</string>
+    <string name="alarm_music_stop_minutes">%1$d min</string>
+    <string name="alarm_music_stop_hint">Stops sound only. The alarm stays active until you dismiss it; your next alarm remains scheduled.</string>
+    <string name="firing_music_timed_stopped">Music stopped by timer</string>
+</resources>

@@ -161,6 +161,32 @@ internal fun LazyListScope.alarmEditSoundSections(
             stringResource(R.string.alarm_edit_random_music_library_hint),
             tone = HintTone.Neutral
         )
+        if (state.randomMusicEnabled) {
+            SettingsRow(label = bilingualStringResource(R.string.alarm_music_stop_label)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(0, 5, 10, 15, 30, 60).forEach { minutes ->
+                        FilterChip(
+                            selected = state.musicStopAfterMinutes == minutes,
+                            onClick = { viewModel.updateMusicStopAfterMinutes(minutes) },
+                            label = {
+                                Text(
+                                    if (minutes == 0)
+                                        bilingualStringResource(R.string.alarm_music_stop_never)
+                                    else stringResource(R.string.alarm_music_stop_minutes, minutes)
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+            SettingsHint(
+                bilingualStringResource(R.string.alarm_music_stop_hint),
+                tone = HintTone.Neutral
+            )
+        }
         SettingsRow(
             label = com.sysadmindoc.alarmclock.ui.settings.Lp2PreviewText.text(R.string.music_library_title, "music_library_title"),
             trailing = {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="firing_next_music">下一首</string>
+    <string name="firing_next_music_swipe">在曲名上向上滑動可切換歌曲</string>
+    <string name="alarm_music_stop_label">鬧鐘音樂播放多久</string>
+    <string name="alarm_music_stop_never">直到手動解除</string>
+    <string name="alarm_music_stop_minutes">%1$d 分鐘</string>
+    <string name="alarm_music_stop_hint">到時間只停止聲音，鬧鐘仍待解除；不影響下一次排程。</string>
+    <string name="firing_music_timed_stopped">音樂已定時停止</string>
+</resources>

@@ -12,6 +12,8 @@ import com.sysadmindoc.alarmclock.data.repository.MusicLibraryRepository
 import com.sysadmindoc.alarmclock.domain.AlarmScheduler
 import com.sysadmindoc.alarmclock.domain.LocationDismissPolicy
 import com.sysadmindoc.alarmclock.domain.AlarmSnoozeMusicModeStore
+import com.sysadmindoc.alarmclock.domain.AlarmMusicStopPrefs
+import com.sysadmindoc.alarmclock.domain.AlarmMusicStopPolicy
 import com.sysadmindoc.alarmclock.domain.AlarmSchedulingOutcome
 import com.sysadmindoc.alarmclock.domain.NextAlarmCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -117,6 +119,7 @@ data class AlarmEditUiState(
     // v1.4.0: Random ringtone pool (comma-separated URIs)
     val ringtonePool: String = "",
     val randomMusicEnabled: Boolean = false,
+    val musicStopAfterMinutes: Int = 0,
     // v1.5.0: Sunrise/sunset-relative firing (minutes offset; 0 = use fixed time)
     val solarOffsetMinutes: Int = 0,
     // v1.5.0: Solar-offset anchor: "SUNRISE" or "SUNSET"
@@ -285,6 +288,7 @@ class AlarmEditViewModel @Inject constructor(
                         holdToDismissEnabled = alarm.holdToDismissEnabled,
                         ringtonePool = alarm.ringtonePool,
                         randomMusicEnabled = alarm.randomMusicEnabled,
+                        musicStopAfterMinutes = AlarmMusicStopPrefs.get(context, alarmId),
                         solarOffsetMinutes = alarm.solarOffsetMinutes,
                         solarAnchor = alarm.solarAnchor,
                         vibrationDelaySeconds = alarm.vibrationDelaySeconds,
@@ -601,6 +605,13 @@ class AlarmEditViewModel @Inject constructor(
     fun updateRandomMusicEnabled(enabled: Boolean) {
         if (alarmSaveInFlight.get()) return
         _uiState.value = _uiState.value.copy(randomMusicEnabled = enabled)
+    }
+
+    fun updateMusicStopAfterMinutes(minutes: Int) {
+        if (alarmSaveInFlight.get()) return
+        _uiState.value = _uiState.value.copy(
+            musicStopAfterMinutes = AlarmMusicStopPolicy.sanitize(minutes)
+        )
     }
 
     fun updateGroup(group: String) {
@@ -979,6 +990,9 @@ class AlarmEditViewModel @Inject constructor(
                 val previousSnoozeMode = if (s.isEditing) {
                     AlarmSnoozeMusicModeStore.get(context, alarmId)
                 } else null
+                val previousMusicStop = if (s.isEditing) {
+                    AlarmMusicStopPrefs.get(context, alarmId)
+                } else null
                 val savedId = repository.save(alarm)
                 val savedAlarm = alarm.copy(
                     id = if (s.isEditing) alarmId else savedId
@@ -990,6 +1004,9 @@ class AlarmEditViewModel @Inject constructor(
                     check(AlarmSnoozeMusicModeStore.save(
                         context, savedAlarm.id, musicDraft.snoozeMusicMode
                     )) { "Could not save snooze playback mode" }
+                    check(AlarmMusicStopPrefs.save(
+                        context, savedAlarm.id, s.musicStopAfterMinutes
+                    )) { "Could not save alarm sound cutoff" }
                 } catch (musicSaveError: Exception) {
                     // A failed preference write can happen AFTER the music
                     // Room transaction commits. Roll back every written layer,
@@ -1015,6 +1032,13 @@ class AlarmEditViewModel @Inject constructor(
                         android.util.Log.e("AlarmEditViewModel", "Snooze rollback failed", rollbackError)
                     }
                     runCatching {
+                        if (previousMusicStop != null) {
+                            AlarmMusicStopPrefs.save(context, savedAlarm.id, previousMusicStop)
+                        } else {
+                            AlarmMusicStopPrefs.delete(context, savedAlarm.id)
+                        }
+                    }
+                    runCatching {
                         if (previousAlarm != null) {
                             repository.save(previousAlarm)
                         } else {
@@ -1038,6 +1062,7 @@ class AlarmEditViewModel @Inject constructor(
                             if (!s.isEditing) {
                                 runCatching { musicLibraryRepository.deleteSettings(savedAlarm.id) }
                                 runCatching { AlarmSnoozeMusicModeStore.delete(context, savedAlarm.id) }
+                                runCatching { AlarmMusicStopPrefs.delete(context, savedAlarm.id) }
                                 runCatching { repository.deleteById(savedAlarm.id) }
                             } else {
                                 // Existing ID is stable; retain persisted edits
