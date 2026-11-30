@@ -402,14 +402,27 @@ jobs:
           tag="s3-s4-debug-v168-${short_sha}"
           cp "app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk" "app/build/outputs/apk/fdroid/debug/AlarmClockXtreme-S3S4-v168-debug.apk"
           apk="app/build/outputs/apk/fdroid/debug/AlarmClockXtreme-S3S4-v168-debug.apk"
+          # App compilation, unit tests, and signed APK verification are hard
+          # release gates. Repository release creation is a separate permission:
+          # some GITHUB_TOKEN installations return 403 despite contents:write.
+          # The already-uploaded Actions artifact remains the verified fallback.
+          published=false
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$apk" --clobber
+            if gh release upload "$tag" "$apk" --clobber; then
+              published=true
+            fi
           else
-            gh release create "$tag" "$apk" \
+            if gh release create "$tag" "$apk" \
               --target "$GITHUB_SHA" \
               --title "Alarm Next Song + Timed Music Stop N1 N2 v168 ($short_sha)" \
               --notes "Development test build only. VersionCode 168, persistent debug signing certificate matched against Preview 3 v148. Not a production release." \
-              --prerelease
+              --prerelease; then
+              published=true
+            fi
           fi
-          gh release view "$tag" --json assets --jq '.assets[] | select(.name=="AlarmClockXtreme-S3S4-v168-debug.apk") | .name' | grep -Fx "AlarmClockXtreme-S3S4-v168-debug.apk"
-          echo "Direct APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/AlarmClockXtreme-S3S4-v168-debug.apk" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$published" == true ]] && gh release view "$tag" --json assets --jq '.assets[] | select(.name=="AlarmClockXtreme-S3S4-v168-debug.apk") | .name' | grep -Fx "AlarmClockXtreme-S3S4-v168-debug.apk"; then
+            echo "Direct APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/AlarmClockXtreme-S3S4-v168-debug.apk" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "GitHub Release unavailable (Actions token permission). Verified APK is in the workflow's uploaded artifact; do not claim a direct Release URL." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::GitHub Release unavailable; signed APK artifact was uploaded and validated."
+          fi
