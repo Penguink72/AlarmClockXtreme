@@ -57,6 +57,7 @@ import com.sysadmindoc.alarmclock.domain.AlarmMusicSessionId
 import com.sysadmindoc.alarmclock.domain.NextAlarmTrackDecision
 import com.sysadmindoc.alarmclock.domain.OnCallDndOverride
 import com.sysadmindoc.alarmclock.domain.AlarmScheduler
+import com.sysadmindoc.alarmclock.domain.AlarmMusicStopPrefs
 import com.sysadmindoc.alarmclock.domain.PlaybackTrackCandidate
 import com.sysadmindoc.alarmclock.domain.SnoozeCapOutcome
 import com.sysadmindoc.alarmclock.domain.SnoozeCapPolicy
@@ -239,6 +240,7 @@ class AlarmService : Service() {
     private var currentScheduledAt: Long = 0L
     private var alarmFiredAt: Long = 0
     private var autoSilenceJob: Job? = null
+    private var musicStopJob: Job? = null
     private var backupSoundJob: Job? = null
     @Volatile
     private var backupSoundOriginalAlarmVolume: Int? = null
@@ -985,6 +987,43 @@ class AlarmService : Service() {
             alarmId = alarm.id, label = alarm.label,
             displayTime = wireAlarmTime(alarm), fireId = currentFireId
         )
+
+        // Per-alarm music duration is separate from the missed-alarm policy:
+        // stop sound, keep the firing occurrence active, and do not call
+        // alarmScheduler.handleAlarmFired or send a dismissed/missed event.
+        if (alarm.randomMusicEnabled) {
+            val stopAfter = AlarmMusicStopPrefs.get(this, alarm.id)
+            if (stopAfter > 0) {
+                val fireForStop = currentFireId
+                val alarmIdForStop = alarm.id
+                val targetAt = alarmFiredAt + stopAfter * 60_000L
+                musicStopJob?.cancel()
+                musicStopJob = serviceScope.launch {
+                    delay((targetAt - System.currentTimeMillis()).coerceAtLeast(0L))
+                    val active = activeAlarm.get()
+                    if (active?.alarmId == alarmIdForStop && active.fireId == fireForStop &&
+                        currentAlarmId == alarmIdForStop && currentFireId == fireForStop) {
+                        musicStopJob = null
+                        stopAlarmPlayback()
+                        MusicPlaybackState.updateNowPlaying(
+                            NowPlayingInfo(
+                                title = getString(R.string.firing_music_timed_stopped),
+                                source = NowPlayingSource.UNKNOWN
+                            )
+                        )
+                        recordIncidentAsync(
+                            type = AlarmIncidentEvent.TYPE_AUDIO,
+                            status = AlarmIncidentEvent.STATUS_SUCCEEDED,
+                            reasonCode = "ALARM_MUSIC_STOPPED_AFTER_${stopAfter}_MINUTES",
+                            source = "AlarmService"
+                        )
+                        // The screen stays actionable, but a finished sound
+                        // should not hold a CPU wake lock for the rest of the day.
+                        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+                    }
+                }
+            }
+        }
 
         // Auto-silence after timeout - records as missed.
         // Continuous music alarms (alarm.randomMusicEnabled) deliberately ignore
@@ -3290,6 +3329,8 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarmPlayback() {
+        musicStopJob?.cancel()
+        musicStopJob = null
         musicSessionGeneration.incrementAndGet()
         musicTrackEpoch.incrementAndGet()
         activeMusicSession.set(null)
