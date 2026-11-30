@@ -27,6 +27,18 @@ object AlarmFireDismissContract {
         putExtra(AlarmScheduler.EXTRA_ALARM_FIRE_ID, fireId)
     }
 
+    fun nextMusicServiceIntent(
+        context: Context,
+        alarmId: Long,
+        scheduledAt: Long,
+        fireId: String = fireId(alarmId, scheduledAt)
+    ): Intent = Intent(context, AlarmService::class.java).apply {
+        action = AlarmService.ACTION_NEXT_MUSIC
+        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, scheduledAt)
+        putExtra(AlarmScheduler.EXTRA_ALARM_FIRE_ID, fireId)
+    }
+
     fun snoozeServiceIntent(
         context: Context,
         alarmId: Long,
