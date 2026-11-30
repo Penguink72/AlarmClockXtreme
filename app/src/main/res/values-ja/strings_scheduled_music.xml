@@ -43,4 +43,5 @@
     <string name="music_panel_resume">再生を再開</string>
     <string name="music_panel_stop_now">今すぐ停止</string>
     <string name="music_panel_completed">再生完了 %1$d / %2$d 曲</string>
+    <string name="music_panel_preempted">別の音楽再生操作により停止しました</string>
 </resources>

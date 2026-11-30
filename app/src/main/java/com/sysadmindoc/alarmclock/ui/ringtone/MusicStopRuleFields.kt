@@ -29,9 +29,9 @@ internal fun musicScheduleDate(millis: Long): String =
 @Composable
 internal fun musicStopSummary(rule: AlarmMusicStopRule): String = when (rule.mode) {
     AlarmMusicStopMode.UNTIL_DISMISSED -> bilingualStringResource(R.string.music_schedule_stop_never)
-    AlarmMusicStopMode.AFTER_COMPLETED_TRACKS -> stringResource(R.string.music_panel_tracks_summary, rule.completedTracks)
-    AlarmMusicStopMode.AFTER_ELAPSED_MINUTES -> stringResource(R.string.music_panel_minutes_summary, rule.elapsedMinutes)
-    AlarmMusicStopMode.AT_LOCAL_TIME -> stringResource(R.string.music_schedule_stop_choose, rule.stopHour, rule.stopMinute)
+    AlarmMusicStopMode.AFTER_COMPLETED_TRACKS -> bilingualStringResource(R.string.music_panel_tracks_summary, rule.completedTracks)
+    AlarmMusicStopMode.AFTER_ELAPSED_MINUTES -> bilingualStringResource(R.string.music_panel_minutes_summary, rule.elapsedMinutes)
+    AlarmMusicStopMode.AT_LOCAL_TIME -> bilingualStringResource(R.string.music_schedule_stop_choose, rule.stopHour, rule.stopMinute)
 }
 
 /** One stop-rule editor for alarm and independent music. Invalid drafts never commit. */
@@ -107,7 +107,7 @@ internal fun MusicStopRuleFields(
                 }) { Text(musicStopSummary(rule)) }
                 startAtMillis?.let { start ->
                     rule.stopDeadlineAfter(start)?.let { end ->
-                        Text(stringResource(R.string.music_stop_next_deadline, musicScheduleDate(end)))
+                        Text(bilingualStringResource(R.string.music_stop_next_deadline, musicScheduleDate(end)))
                     }
                 }
             }

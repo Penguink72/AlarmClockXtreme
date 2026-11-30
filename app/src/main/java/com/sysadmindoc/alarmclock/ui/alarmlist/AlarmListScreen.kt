@@ -1432,11 +1432,7 @@ private fun AlarmCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = formatAlarmTime(alarm, is24Hour),
-                        color = if (alarm.isEnabled) TextPrimary else TextMuted,
-                        style = ClockTimeSmall
-                    )
+                    AlarmCardClock(alarm, is24Hour)
                     Text(
                         text = alarm.label.ifBlank { alarm.repeatLabel(LocalContext.current) },
                         color = if (alarm.isEnabled) TextSecondary else TextMuted,
@@ -1701,12 +1697,7 @@ private fun SelectableAlarmCard(
             )
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = formatAlarmTime(alarm, is24Hour),
-                    color = if (alarm.isEnabled) TextPrimary else TextMuted,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Light
-                )
+                AlarmCardClock(alarm, is24Hour)
                 Text(
                     text = alarm.label.ifBlank { alarm.repeatLabel(LocalContext.current) },
                     color = if (alarm.isEnabled) TextSecondary else TextMuted,
@@ -1748,6 +1739,23 @@ private fun shareAlarm(context: Context, alarm: Alarm, is24Hour: Boolean) {
             context.getString(R.string.alarmlist_no_share_target),
             Toast.LENGTH_SHORT
         ).show()
+    }
+}
+
+/** Meridiem is a separate intact label, not part of the large wrapping time. */
+@Composable
+private fun AlarmCardClock(alarm: Alarm, is24Hour: Boolean) {
+    val color = if (alarm.isEnabled) TextPrimary else TextMuted
+    val full = formatAlarmTime(alarm, is24Hour)
+    val digits = full.substringBefore(' ')
+    val meridiem = if (is24Hour) "" else full.substringAfter(' ', "")
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        Text(digits, color = color, fontSize = 32.sp, fontWeight = FontWeight.Light,
+            maxLines = 1, softWrap = false)
+        if (meridiem.isNotBlank()) {
+            Text(meridiem, color = color, style = MaterialTheme.typography.bodySmall,
+                maxLines = 1, softWrap = false)
+        }
     }
 }
 

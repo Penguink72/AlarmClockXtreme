@@ -52,6 +52,8 @@ import kotlin.random.Random
 @AndroidEntryPoint
 class ScheduledMusicService : Service() {
     @Inject lateinit var library: MusicLibraryRepository
+    @Inject lateinit var arbiter: ManualPlaybackArbiter
+    private var ownerToken: Long? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var token: String? = null
@@ -81,6 +83,15 @@ class ScheduledMusicService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        arbiter.registerStopHandler(ManualAudioOwner.SCHEDULED_MUSIC) {
+            val previous = ownerToken
+            scope.launch {
+                if (previous != null && ownerToken == previous &&
+                    !arbiter.isCurrent(ManualAudioOwner.SCHEDULED_MUSIC, previous) && !stopped) {
+                    stopSession("PREEMPTED_BY_MANUAL_AUDIO")
+                }
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL, getString(R.string.music_schedule_title),
@@ -144,6 +155,8 @@ class ScheduledMusicService : Service() {
                     return START_NOT_STICKY
                 }
                 if (token == requestedToken && !stopped) return START_NOT_STICKY
+                ownerToken = arbiter.claim(ManualAudioOwner.SCHEDULED_MUSIC)
+                sessionGeneration++
                 closePlayer()
                 deadlineJob?.cancel()
                 alarmPriorityJob?.cancel()
@@ -252,6 +265,13 @@ class ScheduledMusicService : Service() {
                         if (first) {
                             updateForeground(candidate.displayTitle)
                             armStopRule(plan)
+                            val startedAt = System.currentTimeMillis()
+                            val title = candidate.displayTitle
+                            val uri = candidate.trackUri
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { library.recordStarted("music:${plan.token}", startedAt, title, uri) }
+                                    .onFailure { Log.w(TAG, "Scheduled music history write failed", it) }
+                            }
                         }
                         publishProgress(plan)
                     }
@@ -390,6 +410,8 @@ class ScheduledMusicService : Service() {
         alarmPriorityJob?.cancel()
         alarmPriorityJob = null
         token?.let { ScheduledMusicController.mark(this, it, reason) }
+        ownerToken?.let { arbiter.release(ManualAudioOwner.SCHEDULED_MUSIC, it) }
+        ownerToken = null
         token = null
         activeScheduleToken = null
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
@@ -404,6 +426,9 @@ class ScheduledMusicService : Service() {
         closePlayer()
         deadlineJob?.cancel()
         alarmPriorityJob?.cancel()
+        ownerToken?.let { arbiter.release(ManualAudioOwner.SCHEDULED_MUSIC, it) }
+        ownerToken = null
+        arbiter.registerStopHandler(ManualAudioOwner.SCHEDULED_MUSIC) {}
         scope.cancel()
         activeScheduleToken = null
         super.onDestroy()

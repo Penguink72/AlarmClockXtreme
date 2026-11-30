@@ -22,6 +22,7 @@ internal fun musicScheduleStatus(status: String): String = bilingualStringResour
     status == "PAUSED" -> R.string.music_panel_paused
     status.startsWith("COMPLETED_") || status == "REACHED_STOP_TIME" || status == "STOPPED_BY_SCHEDULE" -> R.string.music_panel_finished
     status.contains("WAKE_ALARM") -> R.string.music_panel_alarm_priority
+    status == "PREEMPTED_BY_MANUAL_AUDIO" -> R.string.music_panel_preempted
     else -> R.string.music_panel_failed
 })
 
@@ -57,16 +58,16 @@ internal fun ScheduledMusicHomeCard(
                     if (live != null) {
                         Text(live.title, style = MaterialTheme.typography.titleMedium)
                         PlaybackProgressFields(live)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             OutlinedButton(onClick = {
                                 ScheduledMusicController.control(context, live.token, live.epoch,
                                     if (live.paused) ScheduledMusicController.ACTION_RESUME else ScheduledMusicController.ACTION_PAUSE)
-                            }, modifier = Modifier.weight(1f)) {
+                            }, modifier = Modifier.fillMaxWidth()) {
                                 Text(bilingualStringResource(if (live.paused) R.string.music_panel_resume else R.string.music_panel_pause))
                             }
                             OutlinedButton(onClick = {
                                 ScheduledMusicController.control(context, live.token, live.epoch, ScheduledMusicController.ACTION_NEXT)
-                            }, modifier = Modifier.weight(1f)) {
+                            }, modifier = Modifier.fillMaxWidth()) {
                                 Text(bilingualStringResource(R.string.firing_next_music))
                             }
                         }
@@ -75,7 +76,7 @@ internal fun ScheduledMusicHomeCard(
                         }
                     } else if (current.status == "ARMED" || current.status == "ARMED_INEXACT") {
                         current.stopRule.stopDeadlineAfter(current.startAtMillis)?.let { end ->
-                            Text(stringResource(R.string.music_stop_next_deadline, musicScheduleDate(end)), style = MaterialTheme.typography.bodySmall)
+                            Text(bilingualStringResource(R.string.music_stop_next_deadline, musicScheduleDate(end)), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

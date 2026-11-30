@@ -2,7 +2,7 @@ name: ACX S3/S4 persisted language settings and bilingual runtime
 
 on:
   push:
-    branches: [feature/acx-s3-s4-dual-language-ui-20261123, fix/acx-s3s4-apk-install-20261123, fix/acx-visible-localization-fallbacks-20261123, hotfix/acx-screen-off-alarm-audio-20261126, hotfix/acx-locked-screen-p1-p2-20261126, feature/acx-firing-nowplaying-v1-20261126, feature/acx-firing-nowplaying-v2-20261126, feature/acx-alarm-next-stop-n1-n2-20261130, feature/acx-music-stop-rules-clock-20261201]
+    branches: [feature/acx-s3-s4-dual-language-ui-20261123, fix/acx-s3s4-apk-install-20261123, fix/acx-visible-localization-fallbacks-20261123, hotfix/acx-screen-off-alarm-audio-20261126, hotfix/acx-locked-screen-p1-p2-20261126, feature/acx-firing-nowplaying-v1-20261126, feature/acx-firing-nowplaying-v2-20261126, feature/acx-alarm-next-stop-n1-n2-20261130, feature/acx-music-stop-rules-clock-20261201, feature/acx-v170-music-panel-20261201]
     paths:
       - "app/src/main/**"
       - "app/src/debug/**"
@@ -286,7 +286,16 @@ jobs:
           service = Path("app/src/main/java/com/sysadmindoc/alarmclock/service/ScheduledMusicService.kt").read_text()
           assert "AlarmService.activeAlarm.get()" in service
           assert "fun stopSession(" in service
-          print("N2-R and N3 resources and wiring: PASS")
+          base = Path("app/src/main/java/com/sysadmindoc/alarmclock")
+          home = (base / "ui/alarmlist/AlarmListScreen.kt").read_text()
+          assert home.index("ScheduledMusicHomeCard(") < home.index("RecentPlaybackCard(")
+          assert "ScheduledMusicDialog(" in home
+          overview = (base / "ui/alarmedit/AlarmEditOverviewSections.kt").read_text()
+          assert overview.index("AlarmOverviewMusicCard(") < overview.index("// Label")
+          assert "MusicStopRuleFields(" in (base / "ui/ringtone/ScheduledMusicDialog.kt").read_text()
+          assert "onApply(draft)" in (base / "ui/ringtone/MusicStopRuleFields.kt").read_text()
+          assert "PlaybackProgressState.scheduled(" in service
+          print("N2-R, N3 and V170 UI entry wiring: PASS")
           PY
       - name: Compile Android F-Droid Kotlin/UI and Play resource variants
         shell: bash
@@ -297,7 +306,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash ./gradlew :app:assembleFdroidDebug -PciVersionCode=169 --no-daemon --stacktrace
+          bash ./gradlew :app:assembleFdroidDebug -PciVersionCode=170 --no-daemon --stacktrace
           test -s app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
       - name: Verify APK package, version and persistent upgrade signing
         id: apk_meta
@@ -320,8 +329,8 @@ jobs:
             echo "ERROR: Unexpected package name: $PKG_NAME"
             exit 1
           fi
-          if [[ "$VERSION_CODE" != "169" ]]; then
-            echo "ERROR: Expected alarm reliability versionCode=169 (must exceed v168), got: $VERSION_CODE"
+          if [[ "$VERSION_CODE" != "170" ]]; then
+            echo "ERROR: Expected alarm reliability versionCode=170 (must exceed v169), got: $VERSION_CODE"
             exit 1
           fi
           APKSIGNER_OUT="$("${BUILD_TOOLS_DIR}/apksigner" verify --verbose --print-certs "$APK_PATH")"
@@ -350,7 +359,7 @@ jobs:
       - name: Publish S3/S4 test APK only, not an official signed release
         uses: actions/upload-artifact@v4
         with:
-          name: acx-s3-s4-trilingual-bilingual-fdroid-debug-apk
+          name: acx-v170-music-panels-fdroid-debug-apk
           path: |
             app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk
             app/build/outputs/apk/fdroid/debug/apk-metadata.txt
@@ -370,6 +379,8 @@ jobs:
               --tests 'com.sysadmindoc.alarmclock.service.MusicPlaybackStateTest' \
               --tests 'com.sysadmindoc.alarmclock.domain.AlarmMusicStopPolicyTest' \
               --tests 'com.sysadmindoc.alarmclock.domain.ScheduledMusicRulesTest' \
+              --tests 'com.sysadmindoc.alarmclock.util.AlarmTimeFormatterTest' \
+              --tests 'com.sysadmindoc.alarmclock.service.ManualPlaybackArbiterAndExclusionTest' \
               --no-daemon --stacktrace 2>&1 | tee "$log"; then
               exit 0
             fi
@@ -430,9 +441,9 @@ jobs:
         run: |
           set -euo pipefail
           short_sha="${GITHUB_SHA:0:7}"
-          tag="s3-s4-debug-v169-${short_sha}"
-          cp "app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk" "app/build/outputs/apk/fdroid/debug/AlarmClockXtreme-S3S4-v169-debug.apk"
-          apk="app/build/outputs/apk/fdroid/debug/AlarmClockXtreme-S3S4-v169-debug.apk"
+          tag="s3-s4-debug-v170-${short_sha}"
+          cp "app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk" "app/build/outputs/apk/fdroid/debug/AlarmClockXtreme-S3S4-v170-debug.apk"
+          apk="app/build/outputs/apk/fdroid/debug/AlarmClockXtreme-S3S4-v170-debug.apk"
           # App compilation, unit tests, and signed APK verification are hard
           # release gates. Repository release creation is a separate permission:
           # some GITHUB_TOKEN installations return 403 despite contents:write.
@@ -445,14 +456,14 @@ jobs:
           else
             if gh release create "$tag" "$apk" \
               --target "$GITHUB_SHA" \
-              --title "Alarm Next Song + Timed Music Stop N1 N2 v169 ($short_sha)" \
-              --notes "Development test build only. VersionCode 169, persistent debug signing certificate matched against Preview 3 v148. Not a production release." \
+              --title "AlarmClockXtreme V170 Music Control Panels ($short_sha)" \
+              --notes "Development test build only. VersionCode 170, persistent debug signing certificate matched against Preview 3 v148. Not a production release." \
               --prerelease; then
               published=true
             fi
           fi
-          if [[ "$published" == true ]] && gh release view "$tag" --json assets --jq '.assets[] | select(.name=="AlarmClockXtreme-S3S4-v169-debug.apk") | .name' | grep -Fx "AlarmClockXtreme-S3S4-v169-debug.apk"; then
-            echo "Direct APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/AlarmClockXtreme-S3S4-v169-debug.apk" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$published" == true ]] && gh release view "$tag" --json assets --jq '.assets[] | select(.name=="AlarmClockXtreme-S3S4-v170-debug.apk") | .name' | grep -Fx "AlarmClockXtreme-S3S4-v170-debug.apk"; then
+            echo "Direct APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/AlarmClockXtreme-S3S4-v170-debug.apk" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "GitHub Release unavailable (Actions token permission). Verified APK is in the workflow's uploaded artifact; do not claim a direct Release URL." >> "$GITHUB_STEP_SUMMARY"
             echo "::warning::GitHub Release unavailable; signed APK artifact was uploaded and validated."

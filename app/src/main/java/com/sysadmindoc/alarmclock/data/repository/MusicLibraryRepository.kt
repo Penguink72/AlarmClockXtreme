@@ -161,7 +161,12 @@ class MusicLibraryRepository @Inject constructor(
         }
 
     suspend fun recordStarted(fireId: String, startedAt: Long, track: MusicTrack) {
-        playbackHistoryDao.appendStarted(fireId, startedAt, track.displayTitle, track.uri)
+        recordStarted(fireId, startedAt, track.displayTitle, track.uri)
+    }
+
+    /** Independent playback uses the same history rows without creating an alarm event. */
+    suspend fun recordStarted(fireId: String, startedAt: Long, title: String, uri: String) {
+        playbackHistoryDao.appendStarted(fireId, startedAt, title, uri)
     }
 
     suspend fun historyForDate(fromMillis: Long, toMillis: Long) =

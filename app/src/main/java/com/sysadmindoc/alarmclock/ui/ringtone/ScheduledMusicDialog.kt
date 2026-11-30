@@ -110,10 +110,7 @@ fun ScheduledMusicDialog(
                     }
                 }
                 Text(bilingualStringResource(R.string.music_schedule_start))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(
                         selected = !startAtClock,
                         onClick = { startAtClock = false },

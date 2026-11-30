@@ -30,10 +30,10 @@ internal fun PlaybackProgressFields(info: PlaybackProgressInfo) {
         }
         when (info.stopRule.mode) {
             AlarmMusicStopMode.AFTER_COMPLETED_TRACKS -> Text(
-                stringResource(R.string.music_panel_completed, info.completedTracks, info.stopRule.completedTracks)
+                bilingualStringResource(R.string.music_panel_completed, info.completedTracks, info.stopRule.completedTracks)
             )
             AlarmMusicStopMode.AFTER_ELAPSED_MINUTES, AlarmMusicStopMode.AT_LOCAL_TIME ->
-                info.deadlineMillis?.let { Text(stringResource(R.string.music_stop_next_deadline, musicScheduleDate(it))) }
+                info.deadlineMillis?.let { Text(bilingualStringResource(R.string.music_stop_next_deadline, musicScheduleDate(it))) }
             AlarmMusicStopMode.UNTIL_DISMISSED -> Unit
         }
     }

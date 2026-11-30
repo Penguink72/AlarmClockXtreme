@@ -6,7 +6,8 @@ import javax.inject.Singleton
 enum class ManualAudioOwner {
     NONE,
     HISTORY_REPLAY,
-    CATALOG_PREVIEW
+    CATALOG_PREVIEW,
+    SCHEDULED_MUSIC
 }
 
 /**
