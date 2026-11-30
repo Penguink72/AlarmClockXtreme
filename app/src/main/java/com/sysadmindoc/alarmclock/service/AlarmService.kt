@@ -1686,7 +1686,7 @@ class AlarmService : Service() {
                                 currentFireId == fireId && musicTrackEpoch.get() == trackEpoch &&
                                 activeMusicSession.get() === session) {
                                 val live = activeMusicPlayback.get()
-                                if (live?.fireId == fireId && live.uri == candidate.uri) {
+                                if (live != null && live.fireId == fireId && live.uri == candidate.uri) {
                                     val position = runCatching { live.playback.positionMs() }.getOrNull()
                                     val duration = runCatching { live.playback.durationMs() }.getOrNull()?.takeIf { it > 0L }
                                     PlaybackProgressState.alarm(
@@ -1762,6 +1762,8 @@ class AlarmService : Service() {
                         cancelPlaybackWatchdog()
                         volumeJob?.cancel()
                         volumeJob = null
+                        musicProgressJob?.cancel()
+                        PlaybackProgressState.alarm(null)
                         playbackRef?.let(::releasePlaybackIfCurrent)
                         skipFailedMusicTrack(alarm, session, candidate, generation, "ERROR")
                     }
@@ -1864,6 +1866,8 @@ class AlarmService : Service() {
     }
 
     private fun startMusicDefaultFallback(alarm: Alarm) {
+        musicProgressJob?.cancel()
+        PlaybackProgressState.alarm(null)
         nowPlayingTitleEpoch.incrementAndGet()
         volumeJob?.cancel()
         volumeJob = null

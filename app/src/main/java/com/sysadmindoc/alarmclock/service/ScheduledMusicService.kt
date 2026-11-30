@@ -101,7 +101,7 @@ class ScheduledMusicService : Service() {
                 if (plan != null && exo != null && token == requestedToken && plan.token == requestedToken &&
                     !stopped && currentTitle != null &&
                     intent?.getLongExtra(ScheduledMusicController.EXTRA_EPOCH, -1L) == sessionGeneration) {
-                    when (intent.action) {
+                    when (intent?.action) {
                         ScheduledMusicController.ACTION_PAUSE -> {
                             pausedByUser = true
                             exo.pause()
@@ -109,10 +109,12 @@ class ScheduledMusicService : Service() {
                             publishProgress(plan)
                         }
                         ScheduledMusicController.ACTION_RESUME -> {
-                            pausedByUser = false
-                            exo.play()
-                            ScheduledMusicController.mark(this, plan.token, "LOADING")
-                            publishProgress(plan)
+                            if (pausedByUser) {
+                                pausedByUser = false
+                                ScheduledMusicController.mark(this, plan.token, "LOADING")
+                                exo.play()
+                                publishProgress(plan)
+                            }
                         }
                         ScheduledMusicController.ACTION_NEXT -> playNext(plan, sessionGeneration)
                     }
@@ -131,9 +133,14 @@ class ScheduledMusicService : Service() {
             }
             ScheduledMusicController.ACTION_START -> {
                 val plan = ScheduledMusicController.read(this)
-                if (plan == null || plan.token != requestedToken ||
-                    requestedToken.isBlank() || AlarmService.activeAlarm.get() != null) {
-                    stopSelf(startId)
+                if (plan == null || plan.token != requestedToken || requestedToken.isBlank()) {
+                    // A stale start must not stop a newer live session.
+                    if (token == null) stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                if (AlarmService.activeAlarm.get() != null) {
+                    ScheduledMusicController.mark(this, requestedToken, "BLOCKED_BY_WAKE_ALARM")
+                    if (token == null) stopSelf(startId) else stopSession("PREEMPTED_BY_WAKE_ALARM")
                     return START_NOT_STICKY
                 }
                 if (token == requestedToken && !stopped) return START_NOT_STICKY

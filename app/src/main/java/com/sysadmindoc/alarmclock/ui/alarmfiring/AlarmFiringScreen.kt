@@ -733,11 +733,11 @@ fun AlarmFiringScreen(
                                     )
                                 }
                                 NowPlayingContext(currentNowPlaying, centered = true)
-                            if (canSkipMusic) {
-                                musicProgress?.takeIf { it.alarmId == state.alarm?.id && it.title == currentNowPlaying?.title }?.let {
-                                    com.sysadmindoc.alarmclock.ui.ringtone.PlaybackProgressFields(it)
+                                if (canSkipMusic) {
+                                    musicProgress?.takeIf { it.alarmId == state.alarm?.id && it.title == currentNowPlaying?.title }?.let {
+                                        com.sysadmindoc.alarmclock.ui.ringtone.PlaybackProgressFields(it)
+                                    }
                                 }
-                            }
                                 Text(
                                     text = if (holdToDismissEnabled) {
                                         stringResource(R.string.firing_ready_hold_description)
