@@ -11,4 +11,5 @@
     <string name="music_stop_rule_hint">手動スキップや再生失敗は完了曲数に含めません。N曲目の自然終了時に停止します。</string>
     <string name="music_stop_start_at_alarm">開始時刻はこのアラームの設定時刻です。通常の音楽の予約再生は音楽センターで別に管理します。</string>
     <string name="music_start_clock_label">音楽の開始時刻（このアラーム）</string>
+    <string name="music_stop_next_deadline">停止予定：%1$s</string>
 </resources>
