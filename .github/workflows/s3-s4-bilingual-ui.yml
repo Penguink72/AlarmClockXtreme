@@ -245,7 +245,7 @@ jobs:
           assert 'ACTION_NEXT_MUSIC = "com.sysadmindoc.alarmclock.NEXT_MUSIC"' in service
           assert "manualNextInFlight.compareAndSet(false, true)" in service
           assert "musicTrackEpoch.incrementAndGet()" in service
-          assert "session.selectFirstTrackAvoiding(active.uri)" in service
+          assert "session.selectManualRandomTrackAvoiding(active.uri)" in service
           assert "AlarmMusicStopPrefs.get(this, alarm.id)" in service
           assert "stopAlarmPlayback()" in service
           body = service.split("// Per-alarm music duration is separate", 1)[1].split("// Auto-silence after timeout", 1)[0]
