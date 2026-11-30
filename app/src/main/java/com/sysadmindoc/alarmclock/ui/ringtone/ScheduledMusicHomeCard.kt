@@ -19,6 +19,7 @@ internal fun musicScheduleStatus(status: String): String = bilingualStringResour
     status == "ARMED_INEXACT" -> R.string.music_panel_inexact
     status == "LOADING" -> R.string.music_schedule_loading
     status == "PLAYING" -> R.string.music_panel_playing
+    status == "PAUSED" -> R.string.music_panel_paused
     status.startsWith("COMPLETED_") || status == "REACHED_STOP_TIME" || status == "STOPPED_BY_SCHEDULE" -> R.string.music_panel_finished
     status.contains("WAKE_ALARM") -> R.string.music_panel_alarm_priority
     else -> R.string.music_panel_failed
@@ -35,6 +36,7 @@ internal fun ScheduledMusicHomeCard(
     val context = LocalContext.current
     val plans = remember(context) { ScheduledMusicController.observe(context) }
     val plan by plans.collectAsStateWithLifecycle(initialValue = ScheduledMusicController.read(context))
+    val progress by com.sysadmindoc.alarmclock.service.PlaybackProgressState.scheduled.collectAsStateWithLifecycle()
     val playlistsFlow = remember(repository) { repository.observePlaylists() }
     val playlists by playlistsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     Box(modifier) {
@@ -51,21 +53,45 @@ internal fun ScheduledMusicHomeCard(
                         ?: bilingualStringResource(R.string.music_panel_source_unknown))
                     Text(bilingualStringResource(R.string.music_schedule_start) + " · " + musicScheduleDate(current.startAtMillis))
                     Text(bilingualStringResource(R.string.music_schedule_stop) + " · " + musicStopSummary(current.stopRule))
-                    current.stopRule.stopDeadlineAfter(current.startAtMillis)?.let { end ->
-                        Text(stringResource(R.string.music_stop_next_deadline, musicScheduleDate(end)), style = MaterialTheme.typography.bodySmall)
+                    val live = progress?.takeIf { it.token == current.token }
+                    if (live != null) {
+                        Text(live.title, style = MaterialTheme.typography.titleMedium)
+                        PlaybackProgressFields(live)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                ScheduledMusicController.control(context, live.token, live.epoch,
+                                    if (live.paused) ScheduledMusicController.ACTION_RESUME else ScheduledMusicController.ACTION_PAUSE)
+                            }, modifier = Modifier.weight(1f)) {
+                                Text(bilingualStringResource(if (live.paused) R.string.music_panel_resume else R.string.music_panel_pause))
+                            }
+                            OutlinedButton(onClick = {
+                                ScheduledMusicController.control(context, live.token, live.epoch, ScheduledMusicController.ACTION_NEXT)
+                            }, modifier = Modifier.weight(1f)) {
+                                Text(bilingualStringResource(R.string.firing_next_music))
+                            }
+                        }
+                        Button(onClick = { ScheduledMusicController.cancel(context) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(bilingualStringResource(R.string.music_panel_stop_now))
+                        }
+                    } else if (current.status == "ARMED" || current.status == "ARMED_INEXACT") {
+                        current.stopRule.stopDeadlineAfter(current.startAtMillis)?.let { end ->
+                            Text(stringResource(R.string.music_stop_next_deadline, musicScheduleDate(end)), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
                 Button(onClick = onEdit, modifier = Modifier.fillMaxWidth()) {
                     Text(bilingualStringResource(if (current == null) R.string.music_schedule_save else R.string.music_panel_edit))
                 }
-                OutlinedButton(onClick = onPlayNow, modifier = Modifier.fillMaxWidth()) {
-                    Text(bilingualStringResource(R.string.music_schedule_start_now))
+                if (progress?.token != current?.token || current == null) {
+                    OutlinedButton(onClick = onPlayNow, modifier = Modifier.fillMaxWidth()) {
+                        Text(bilingualStringResource(R.string.music_schedule_start_now))
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = onMusicCenter, modifier = Modifier.weight(1f)) {
                         Text(bilingualStringResource(R.string.music_panel_center))
                     }
-                    if (current != null) {
+                    if (current != null && progress?.token != current.token) {
                         TextButton(onClick = { ScheduledMusicController.cancel(context) }, modifier = Modifier.weight(1f)) {
                             Text(bilingualStringResource(R.string.music_schedule_cancel))
                         }

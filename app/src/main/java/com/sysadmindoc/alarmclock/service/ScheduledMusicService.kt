@@ -62,6 +62,9 @@ class ScheduledMusicService : Service() {
     private var completedTracks = 0
     private var failedTracks = 0
     private var firstAudioStartedAt = 0L
+    private var currentTitle: String? = null
+    private var deadlineMillis: Long? = null
+    private var pausedByUser = false
     private var deadlineJob: Job? = null
     private var alarmPriorityJob: Job? = null
     private var stopped = false
@@ -90,6 +93,32 @@ class ScheduledMusicService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val requestedToken = intent?.getStringExtra(ScheduledMusicController.EXTRA_TOKEN).orEmpty()
         when (intent?.action) {
+            ScheduledMusicController.ACTION_PAUSE,
+            ScheduledMusicController.ACTION_RESUME,
+            ScheduledMusicController.ACTION_NEXT -> {
+                val plan = ScheduledMusicController.read(this)
+                val exo = player
+                if (plan != null && exo != null && token == requestedToken && plan.token == requestedToken &&
+                    !stopped && currentTitle != null &&
+                    intent?.getLongExtra(ScheduledMusicController.EXTRA_EPOCH, -1L) == sessionGeneration) {
+                    when (intent.action) {
+                        ScheduledMusicController.ACTION_PAUSE -> {
+                            pausedByUser = true
+                            exo.pause()
+                            ScheduledMusicController.mark(this, plan.token, "PAUSED")
+                            publishProgress(plan)
+                        }
+                        ScheduledMusicController.ACTION_RESUME -> {
+                            pausedByUser = false
+                            exo.play()
+                            ScheduledMusicController.mark(this, plan.token, "LOADING")
+                            publishProgress(plan)
+                        }
+                        ScheduledMusicController.ACTION_NEXT -> playNext(plan, sessionGeneration)
+                    }
+                }
+                return START_NOT_STICKY
+            }
             ScheduledMusicController.ACTION_STOP -> {
                 if (token == requestedToken && requestedToken.isNotBlank()) {
                     stopSession("STOPPED_BY_SCHEDULE")
@@ -117,6 +146,10 @@ class ScheduledMusicService : Service() {
                 completedTracks = 0
                 failedTracks = 0
                 firstAudioStartedAt = 0L
+                currentTitle = null
+                deadlineMillis = null
+                pausedByUser = false
+                PlaybackProgressState.scheduled(null)
                 selectedUri = null
                 entries = emptyList()
                 sessionGeneration++
@@ -140,7 +173,8 @@ class ScheduledMusicService : Service() {
                             stopSession("PREEMPTED_BY_WAKE_ALARM")
                             break
                         }
-                        delay(1000L)
+                        publishProgress(plan)
+                        delay(500L)
                     }
                 }
                 return START_NOT_STICKY
@@ -166,7 +200,7 @@ class ScheduledMusicService : Service() {
             playNext(plan, generation)
         } catch (error: Exception) {
             Log.e(TAG, "Music catalog unavailable", error)
-            stopSession("CATALOG_UNAVAILABLE")
+            if (token == plan.token && sessionGeneration == generation && !stopped) stopSession("CATALOG_UNAVAILABLE")
         }
     }
 
@@ -180,10 +214,14 @@ class ScheduledMusicService : Service() {
         val others = entries.filterNot { it.trackUri == selectedUri }
         val candidate = (others.ifEmpty { entries }).random(Random.Default)
         selectedUri = candidate.trackUri
+        val trackGeneration = ++sessionGeneration
+        currentTitle = null
+        pausedByUser = false
+        PlaybackProgressState.scheduled(null)
+        ScheduledMusicController.mark(this, plan.token, "LOADING")
         closePlayer()
         val trackStarted = AtomicBoolean(false)
         val resolved = AtomicBoolean(false)
-        val trackGeneration = ++sessionGeneration
 
         try {
             val exo = ExoPlayer.Builder(this).build()
@@ -199,12 +237,16 @@ class ScheduledMusicService : Service() {
             exo.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (isPlaying && trackGeneration == sessionGeneration &&
-                        token == plan.token && !stopped &&
-                        trackStarted.compareAndSet(false, true)) {
+                        token == plan.token && !stopped && !pausedByUser) {
+                        val first = trackStarted.compareAndSet(false, true)
                         failedTracks = 0
+                        currentTitle = candidate.displayTitle
                         ScheduledMusicController.mark(this@ScheduledMusicService, plan.token, "PLAYING")
-                        updateForeground(candidate.displayTitle)
-                        armStopRule(plan)
+                        if (first) {
+                            updateForeground(candidate.displayTitle)
+                            armStopRule(plan)
+                        }
+                        publishProgress(plan)
                     }
                 }
 
@@ -262,6 +304,7 @@ class ScheduledMusicService : Service() {
             else -> null
         } ?: return
 
+        deadlineMillis = deadlineAt
         ScheduledMusicController.armStop(this, plan.token, deadlineAt)
         deadlineJob = scope.launch {
             delay((deadlineAt - System.currentTimeMillis()).coerceAtLeast(0L))
@@ -269,6 +312,19 @@ class ScheduledMusicService : Service() {
                 stopSession("REACHED_STOP_TIME")
             }
         }
+    }
+
+    private fun publishProgress(plan: ScheduledMusicPlan) {
+        if (token != plan.token || stopped) return
+        val exo = player ?: return
+        val title = currentTitle ?: return
+        PlaybackProgressState.scheduled(
+            PlaybackProgressInfo(
+                plan.token, sessionGeneration, title,
+                exo.currentPosition.takeIf { it >= 0L }, exo.duration.takeIf { it > 0L },
+                completedTracks, plan.stopRule, deadlineMillis, paused = pausedByUser
+            )
+        )
     }
 
     private fun closePlayer() {
@@ -319,6 +375,8 @@ class ScheduledMusicService : Service() {
         if (stopped) return
         stopped = true
         sessionGeneration++
+        currentTitle = null
+        PlaybackProgressState.scheduled(null)
         closePlayer()
         deadlineJob?.cancel()
         deadlineJob = null
@@ -332,6 +390,8 @@ class ScheduledMusicService : Service() {
     }
 
     override fun onDestroy() {
+        if (!stopped) token?.let { ScheduledMusicController.mark(this, it, "PLAYBACK_INTERRUPTED") }
+        PlaybackProgressState.scheduled(null)
         stopped = true
         sessionGeneration++
         closePlayer()

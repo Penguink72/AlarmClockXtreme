@@ -36,4 +36,11 @@
     <string name="music_panel_replace_note">Saving or starting replaces the current music schedule.</string>
     <string name="music_panel_tracks_summary">%1$d completed songs</string>
     <string name="music_panel_minutes_summary">%1$d minutes</string>
+    <string name="music_panel_alarm_title">Alarm music</string>
+    <string name="music_panel_enable_hint">Enable music library playback to set the music stop condition.</string>
+    <string name="music_panel_paused">Paused</string>
+    <string name="music_panel_pause">Pause</string>
+    <string name="music_panel_resume">Resume</string>
+    <string name="music_panel_stop_now">Stop now</string>
+    <string name="music_panel_completed">Completed %1$d / %2$d songs</string>
 </resources>

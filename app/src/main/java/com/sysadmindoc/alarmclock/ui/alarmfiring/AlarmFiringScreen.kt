@@ -177,6 +177,7 @@ fun AlarmFiringScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentNowPlaying by viewModel.currentNowPlaying.collectAsStateWithLifecycle()
+    val musicProgress by com.sysadmindoc.alarmclock.service.PlaybackProgressState.alarm.collectAsStateWithLifecycle()
     // These two prefs gate optional UI surfaces below; collecting them with the
     // lifecycle keeps the firing screen reactive to a settings toggle made
     // mid-alarm (rare, but possible if user pulls down quick settings).
@@ -477,6 +478,11 @@ fun AlarmFiringScreen(
                                 }
                             }
                             NowPlayingContext(currentNowPlaying, centered = false)
+                            if (canSkipMusic) {
+                                musicProgress?.takeIf { it.alarmId == state.alarm?.id && it.title == currentNowPlaying?.title }?.let {
+                                    com.sysadmindoc.alarmclock.ui.ringtone.PlaybackProgressFields(it)
+                                }
+                            }
                         }
                     }
                     AppStatusChip(
@@ -727,6 +733,11 @@ fun AlarmFiringScreen(
                                     )
                                 }
                                 NowPlayingContext(currentNowPlaying, centered = true)
+                            if (canSkipMusic) {
+                                musicProgress?.takeIf { it.alarmId == state.alarm?.id && it.title == currentNowPlaying?.title }?.let {
+                                    com.sysadmindoc.alarmclock.ui.ringtone.PlaybackProgressFields(it)
+                                }
+                            }
                                 Text(
                                     text = if (holdToDismissEnabled) {
                                         stringResource(R.string.firing_ready_hold_description)

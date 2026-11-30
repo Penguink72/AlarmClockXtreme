@@ -36,4 +36,11 @@
     <string name="music_panel_replace_note">儲存或立即播放將取代原有音樂排程。</string>
     <string name="music_panel_tracks_summary">完整播放 %1$d 首</string>
     <string name="music_panel_minutes_summary">播放 %1$d 分鐘</string>
+    <string name="music_panel_alarm_title">鬧鐘音樂</string>
+    <string name="music_panel_enable_hint">啟用音樂庫播放，即可設定音樂停止條件。</string>
+    <string name="music_panel_paused">已暫停</string>
+    <string name="music_panel_pause">暫停</string>
+    <string name="music_panel_resume">繼續播放</string>
+    <string name="music_panel_stop_now">立即停止</string>
+    <string name="music_panel_completed">已完整播放 %1$d / %2$d 首</string>
 </resources>

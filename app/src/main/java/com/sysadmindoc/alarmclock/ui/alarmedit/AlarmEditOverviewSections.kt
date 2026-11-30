@@ -85,7 +85,11 @@ internal fun LazyListScope.alarmEditOverviewSections(
     state: AlarmEditUiState,
     viewModel: AlarmEditViewModel,
     onEditTime: () -> Unit,
-    onSelectPage: (AlarmEditorPage) -> Unit
+    onSelectPage: (AlarmEditorPage) -> Unit,
+    musicSettings: AlarmMusicSettingsUiState,
+    onOpenRingtonePicker: () -> Unit,
+    onOpenMusicSettings: () -> Unit,
+    onOpenMusicLibrary: () -> Unit
 ) {
     if (editorPage == AlarmEditorPage.OVERVIEW) {
     item(key = "overview-preview") {
@@ -226,6 +230,15 @@ internal fun LazyListScope.alarmEditOverviewSections(
         }
     }
     }
+    }
+
+    if (editorPage == AlarmEditorPage.OVERVIEW) {
+        item(key = "overview-music") {
+            AlarmOverviewMusicCard(
+                state, musicSettings, viewModel,
+                onOpenRingtonePicker, onOpenMusicSettings, onOpenMusicLibrary
+            )
+        }
     }
 
     // Label

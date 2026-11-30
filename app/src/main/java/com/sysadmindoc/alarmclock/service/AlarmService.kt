@@ -243,6 +243,8 @@ class AlarmService : Service() {
     private var alarmFiredAt: Long = 0
     private var autoSilenceJob: Job? = null
     private var musicStopJob: Job? = null
+    private var musicProgressJob: Job? = null
+    private var musicStopDeadlineMillis: Long? = null
     private val musicCompletedTracks = java.util.concurrent.atomic.AtomicInteger(0)
     private val musicStopDeadlineArmed = AtomicBoolean(false)
     private var currentMusicStopRule: AlarmMusicStopRule = AlarmMusicStopRule()
@@ -1500,6 +1502,8 @@ class AlarmService : Service() {
 
             // Invalidate callback work BEFORE stopping the old player.
             musicTrackEpoch.incrementAndGet()
+            musicProgressJob?.cancel()
+            PlaybackProgressState.alarm(null)
             cancelPlaybackWatchdog()
             volumeJob?.cancel()
             volumeJob = null
@@ -1557,6 +1561,7 @@ class AlarmService : Service() {
             else -> null
         } ?: return
 
+        musicStopDeadlineMillis = endAt
         musicStopJob?.cancel()
         musicStopJob = serviceScope.launch {
             delay((endAt - System.currentTimeMillis()).coerceAtLeast(0L))
@@ -1608,6 +1613,8 @@ class AlarmService : Service() {
     ) {
         try {
             val trackEpoch = musicTrackEpoch.incrementAndGet()
+            musicProgressJob?.cancel()
+            PlaybackProgressState.alarm(null)
             val fadeInMs = alarm.gradualVolumeSeconds * 1000L
             playbackRampGain = if (fadeInMs > 0) 0f else 1f
             MusicPlaybackState.updateTitle(null)
@@ -1673,6 +1680,24 @@ class AlarmService : Service() {
                                 folderName = NowPlayingInfo.folderNameFrom(candidate.folderIds)
                             )
                         )
+                        musicProgressJob?.cancel()
+                        musicProgressJob = serviceScope.launch(Dispatchers.Main.immediate) {
+                            while (isMusicSessionActive(alarm, generation) &&
+                                currentFireId == fireId && musicTrackEpoch.get() == trackEpoch &&
+                                activeMusicSession.get() === session) {
+                                val live = activeMusicPlayback.get()
+                                if (live?.fireId == fireId && live.uri == candidate.uri) {
+                                    val position = runCatching { live.playback.positionMs() }.getOrNull()
+                                    val duration = runCatching { live.playback.durationMs() }.getOrNull()?.takeIf { it > 0L }
+                                    PlaybackProgressState.alarm(
+                                        PlaybackProgressInfo(fireId, trackEpoch, candidate.track.displayTitle,
+                                            position, duration, musicCompletedTracks.get(),
+                                            currentMusicStopRule, musicStopDeadlineMillis, alarmId = alarm.id)
+                                    )
+                                }
+                                delay(500L)
+                            }
+                        }
                         val testId = activeProductionTestSessionId
                         if (testId != null) {
                             onProductionTestTrackStarted(fireId, testId)
@@ -1702,6 +1727,8 @@ class AlarmService : Service() {
                         volumeJob?.cancel()
                         volumeJob = null
                         MusicPlaybackState.updateTitle(null)
+                        musicProgressJob?.cancel()
+                        PlaybackProgressState.alarm(null)
                         playbackRef?.let(::releasePlaybackIfCurrent)
                         if (playbackStarted.get()) {
                             val completed = musicCompletedTracks.incrementAndGet()
@@ -3381,6 +3408,10 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarmPlayback() {
+        musicProgressJob?.cancel()
+        musicProgressJob = null
+        musicStopDeadlineMillis = null
+        PlaybackProgressState.alarm(null)
         musicStopJob?.cancel()
         musicStopJob = null
         musicStopDeadlineArmed.set(false)

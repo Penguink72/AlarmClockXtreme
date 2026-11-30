@@ -608,7 +608,17 @@ fun AlarmEditScreen(
                         timeNumpadIsPm = state.hour >= 12
                         showTimePicker = true
                     },
-                    onSelectPage = { page -> editorPageName = page.name }
+                    onSelectPage = { page -> editorPageName = page.name },
+                    musicSettings = alarmMusicSettingsState,
+                    onOpenRingtonePicker = {
+                        soundPreviewController.stop()
+                        showRingtonePicker = true
+                    },
+                    onOpenMusicSettings = { showAlarmMusicSettings = true },
+                    onOpenMusicLibrary = {
+                        openPlaylistsOnLibraryLaunch = false
+                        showMusicLibraryDialog = true
+                    }
                 )
                 AlarmEditorPage.SOUND -> alarmEditSoundSections(
                     editorPage = editorPage,
