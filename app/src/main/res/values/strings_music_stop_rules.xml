@@ -10,4 +10,5 @@
     <string name="music_stop_clock_choose">Stop at %1$02d:%2$02d</string>
     <string name="music_stop_rule_hint">Skipped or failed songs do not count. Exact song-end stop counts only completed tracks.</string>
     <string name="music_stop_start_at_alarm">Starts at this alarm's scheduled time. For listening without an alarm, use Music Center scheduling (separate feature).</string>
+    <string name="music_start_clock_label">Music starts at</string>
 </resources>
