@@ -168,6 +168,40 @@ class PlaybackSelectionPolicyTest {
         assertTrue(fifthResult is NextAlarmTrackDecision.FallbackToDefaultTone)
     }
 
+    @Test
+    fun explicitExclusionPreventsAllStrategiesAndManualNextFromReselectingUri() {
+        for (strategy in listOf(AlarmMusicPlaybackStrategy.RANDOM_WITH_REPEATS,
+            AlarmMusicPlaybackStrategy.SHUFFLE_WITHOUT_REPEATS, AlarmMusicPlaybackStrategy.PLAYLIST_ORDER)) {
+            val base = snapshotOf(3, strategy)
+            val excluded = base.entries.first().uri
+            val snapshot = base.copy(entries = base.entries + base.entries.first().copy(playlistItemId = "duplicate", position = 3))
+            val session = AlarmMusicSession(AlarmMusicSessionId(1L, "fire", 1L),
+                snapshot, AlarmMusicSession.createPolicy(strategy, snapshot.playlistId, Random(7L)))
+            assertTrue(session.excludeUri(excluded))
+            repeat(20) {
+                val next = (session.selectNextTrack() as NextAlarmTrackDecision.PlayTrack).candidate
+                assertNotEquals(excluded, next.uri)
+                session.onTrackStarted(next)
+                val manual = (session.selectManualRandomTrackAvoiding(next.uri) as NextAlarmTrackDecision.PlayTrack).candidate
+                assertNotEquals(excluded, manual.uri)
+            }
+            assertEquals(0, session.consecutiveFailureCount())
+            assertTrue(session.failedUriSnapshot().isEmpty())
+        }
+    }
+
+    @Test
+    fun excludingOnlyTrackFallsBackRatherThanRepeatingAndCanRestoreAfterFailedWrite() {
+        val snapshot = snapshotOf(1, AlarmMusicPlaybackStrategy.RANDOM_WITH_REPEATS)
+        val uri = snapshot.entries.single().uri
+        val session = AlarmMusicSession(AlarmMusicSessionId(1L, "fire", 1L), snapshot, RandomWithRepeatsSelectionPolicy())
+        assertTrue(session.excludeUri(uri))
+        assertTrue(session.selectNextTrack() is NextAlarmTrackDecision.FallbackToDefaultTone)
+        assertTrue(session.selectManualRandomTrackAvoiding(uri) is NextAlarmTrackDecision.FallbackToDefaultTone)
+        session.restoreExcludedUri(uri)
+        assertEquals(uri, (session.selectNextTrack() as NextAlarmTrackDecision.PlayTrack).candidate.uri)
+    }
+
     private fun snapshotOf(
         count: Int,
         strategy: AlarmMusicPlaybackStrategy

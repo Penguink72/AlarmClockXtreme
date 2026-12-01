@@ -47,10 +47,11 @@ object ScheduledMusicController {
     const val ACTION_PAUSE = "com.sysadmindoc.alarmclock.MUSIC_SCHEDULE_PAUSE"
     const val ACTION_RESUME = "com.sysadmindoc.alarmclock.MUSIC_SCHEDULE_RESUME"
     const val ACTION_NEXT = "com.sysadmindoc.alarmclock.MUSIC_SCHEDULE_NEXT"
+    const val ACTION_EXCLUDE = "com.sysadmindoc.alarmclock.MUSIC_SCHEDULE_EXCLUDE"
 
     /** Foreground user actions target the observed playback, not any later track. */
     fun control(context: Context, token: String, epoch: Long, action: String) {
-        if (action !in setOf(ACTION_PAUSE, ACTION_RESUME, ACTION_NEXT) || read(context)?.token != token ||
+        if (action !in setOf(ACTION_PAUSE, ACTION_RESUME, ACTION_NEXT, ACTION_EXCLUDE) || read(context)?.token != token ||
             ScheduledMusicService.activeScheduleToken != token) return
         runCatching {
             context.startService(Intent(context, ScheduledMusicService::class.java).apply {

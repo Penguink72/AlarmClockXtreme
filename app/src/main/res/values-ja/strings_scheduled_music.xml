@@ -46,4 +46,7 @@
     <string name="music_panel_preempted">別の音楽再生操作により停止しました</string>
     <string name="music_panel_start_expired">選択した開始時刻を過ぎました。時刻を選び直してください。</string>
     <string name="music_panel_missed_window">指定の停止時刻を過ぎたため、再生しませんでした。</string>
+    <string name="music_exclude_now">音楽プールから除外して次へ</string>
+    <string name="music_exclude_done">音楽プールから除外しました</string>
+    <string name="music_exclude_failed">音楽プールから除外できませんでした。再試行してください。</string>
 </resources>

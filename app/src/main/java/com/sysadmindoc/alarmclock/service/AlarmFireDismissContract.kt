@@ -39,6 +39,13 @@ object AlarmFireDismissContract {
         putExtra(AlarmScheduler.EXTRA_ALARM_FIRE_ID, fireId)
     }
 
+    fun excludeMusicServiceIntent(
+        context: Context, alarmId: Long, scheduledAt: Long, fireId: String, epoch: Long
+    ): Intent = nextMusicServiceIntent(context, alarmId, scheduledAt, fireId).apply {
+        action = AlarmService.ACTION_EXCLUDE_MUSIC
+        putExtra(AlarmService.EXTRA_MUSIC_TRACK_EPOCH, epoch)
+    }
+
     fun snoozeServiceIntent(
         context: Context,
         alarmId: Long,

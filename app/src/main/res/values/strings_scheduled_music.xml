@@ -46,4 +46,7 @@
     <string name="music_panel_preempted">Stopped by another music player</string>
     <string name="music_panel_start_expired">Selected start time has passed. Choose a new time.</string>
     <string name="music_panel_missed_window">The scheduled stop time has already passed; playback was skipped.</string>
+    <string name="music_exclude_now">Exclude from music pool and skip</string>
+    <string name="music_exclude_done">Excluded from music pool</string>
+    <string name="music_exclude_failed">Could not exclude music. Please try again.</string>
 </resources>

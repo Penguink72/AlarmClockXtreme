@@ -120,6 +120,8 @@ class AlarmService : Service() {
         const val EXTRA_PRODUCTION_TEST_SESSION_ID = "b2_test_session_id"
         const val ACTION_SNOOZE = "com.sysadmindoc.alarmclock.SNOOZE"
         const val ACTION_NEXT_MUSIC = "com.sysadmindoc.alarmclock.NEXT_MUSIC"
+        const val ACTION_EXCLUDE_MUSIC = "com.sysadmindoc.alarmclock.EXCLUDE_MUSIC"
+        const val EXTRA_MUSIC_TRACK_EPOCH = "music_track_epoch"
         const val ACTION_DISMISS = "com.sysadmindoc.alarmclock.DISMISS"
         const val ACTION_SET_CHALLENGE_DUCKING =
             "com.sysadmindoc.alarmclock.SET_CHALLENGE_DUCKING"
@@ -446,6 +448,45 @@ class AlarmService : Service() {
                     serviceScope.launch {
                         try {
                             skipCurrentMusicTrack(requestedAlarmId, requestedFireId)
+                        } finally {
+                            manualNextInFlight.set(false)
+                        }
+                    }
+                }
+            }
+            ACTION_EXCLUDE_MUSIC -> {
+                if (activeProductionTestSessionId != null) return START_NOT_STICKY
+                val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
+                val fireId = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_FIRE_ID).orEmpty()
+                val epoch = intent.getLongExtra(EXTRA_MUSIC_TRACK_EPOCH, -1L)
+                val progress = PlaybackProgressState.alarm.value
+                val active = activeMusicPlayback.get()
+                val session = activeMusicSession.get()
+                if (progress != null && active != null && session != null &&
+                    progress.alarmId == alarmId && progress.token == fireId && progress.epoch == epoch &&
+                    active.alarmId == alarmId && active.fireId == fireId && musicTrackEpoch.get() == epoch &&
+                    alarmPlayback === active.playback && manualNextInFlight.compareAndSet(false, true)) {
+                    serviceScope.launch {
+                        try {
+                            val added = session.excludeUri(active.uri)
+                            try {
+                                musicLibraryRepository.setPoolMembership(listOf(active.uri), included = false)
+                            } catch (error: Exception) {
+                                if (added) session.restoreExcludedUri(active.uri)
+                                Log.w(TAG, "Could not exclude active alarm music", error)
+                                withContext(Dispatchers.Main.immediate) {
+                                    android.widget.Toast.makeText(this@AlarmService,
+                                        R.string.music_exclude_failed, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                                return@launch
+                            }
+                            withContext(Dispatchers.Main.immediate) {
+                                android.widget.Toast.makeText(this@AlarmService,
+                                    R.string.music_exclude_done, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                            // Never skip a different track after the database write suspends.
+                            if (activeMusicSession.get() === session)
+                                skipCurrentMusicTrack(alarmId, fireId, expectedEpoch = epoch)
                         } finally {
                             manualNextInFlight.set(false)
                         }
@@ -1486,7 +1527,7 @@ class AlarmService : Service() {
         }
     }
 
-    private suspend fun skipCurrentMusicTrack(alarmId: Long, fireId: String) {
+    private suspend fun skipCurrentMusicTrack(alarmId: Long, fireId: String, expectedEpoch: Long? = null) {
         val session = activeMusicSession.get() ?: return
         val generation = musicSessionGeneration.get()
         val active = activeMusicPlayback.get() ?: return // Do not skip a track still preparing.
@@ -1498,7 +1539,8 @@ class AlarmService : Service() {
             if (!alarm.randomMusicEnabled || !isMusicSessionActive(alarm, generation) ||
                 activeMusicSession.get() !== session ||
                 active.alarmId != alarmId || active.fireId != fireId ||
-                currentFireId != fireId || alarmPlayback !== active.playback) return@withContext
+                currentFireId != fireId || alarmPlayback !== active.playback ||
+                (expectedEpoch != null && musicTrackEpoch.get() != expectedEpoch)) return@withContext
 
             // Invalidate callback work BEFORE stopping the old player.
             musicTrackEpoch.incrementAndGet()

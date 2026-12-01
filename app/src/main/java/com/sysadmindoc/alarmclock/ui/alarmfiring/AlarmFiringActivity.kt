@@ -324,6 +324,7 @@ class AlarmFiringActivity : ComponentActivity() {
                     onDismiss = { dismiss() },
                     onSnooze = { snooze() },
                     onNextTrack = { nextMusicTrack() },
+                    onExcludeTrack = { epoch -> excludeMusicTrack(epoch) },
                     onSnoozeCustom = { minutes -> snooze(minutes) },
                     onSnoozeUntil = { snoozeAtMillis -> snooze(snoozeAtMillis = snoozeAtMillis) },
                     onTakePhoto = { launchPhotoCapture() },
@@ -691,6 +692,17 @@ class AlarmFiringActivity : ComponentActivity() {
             )
         }.onFailure { error ->
             android.util.Log.w("AlarmFiringActivity", "Next music request failed", error)
+        }
+    }
+
+    private fun excludeMusicTrack(epoch: Long) {
+        if (alarmId <= 0L || fireId.isBlank() || dismissRequestInFlight || snoozeRequestInFlight) return
+        val active = AlarmService.activeAlarm.get() ?: return
+        if (active.alarmId != alarmId || active.fireId != fireId) return
+        runCatching {
+            startService(AlarmFireDismissContract.excludeMusicServiceIntent(this, alarmId, scheduledAt, fireId, epoch))
+        }.onFailure {
+            android.widget.Toast.makeText(this, R.string.music_exclude_failed, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

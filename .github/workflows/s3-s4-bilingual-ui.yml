@@ -391,6 +391,7 @@ jobs:
               --tests 'com.sysadmindoc.alarmclock.service.MusicPlaybackStateTest' \
               --tests 'com.sysadmindoc.alarmclock.domain.AlarmMusicStopPolicyTest' \
               --tests 'com.sysadmindoc.alarmclock.domain.ScheduledMusicRulesTest' \
+              --tests 'com.sysadmindoc.alarmclock.domain.PlaybackSelectionPolicyTest' \
               --tests 'com.sysadmindoc.alarmclock.util.AlarmTimeFormatterTest' \
               --tests 'com.sysadmindoc.alarmclock.service.ManualPlaybackArbiterAndExclusionTest' \
               --no-daemon --stacktrace 2>&1 | tee "$log"; then

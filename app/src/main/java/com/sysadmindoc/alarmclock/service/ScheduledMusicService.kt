@@ -60,6 +60,7 @@ class ScheduledMusicService : Service() {
     private var player: ExoPlayer? = null
     private var entries: List<MusicPlaylistItem> = emptyList()
     private var selectedUri: String? = null
+    private var excludingEpoch: Long? = null
     private var sessionGeneration = 0L
     private var completedTracks = 0
     private var failedTracks = 0
@@ -106,7 +107,8 @@ class ScheduledMusicService : Service() {
         when (intent?.action) {
             ScheduledMusicController.ACTION_PAUSE,
             ScheduledMusicController.ACTION_RESUME,
-            ScheduledMusicController.ACTION_NEXT -> {
+            ScheduledMusicController.ACTION_NEXT,
+            ScheduledMusicController.ACTION_EXCLUDE -> {
                 val plan = ScheduledMusicController.read(this)
                 val exo = player
                 if (plan != null && exo != null && token == requestedToken && plan.token == requestedToken &&
@@ -128,6 +130,7 @@ class ScheduledMusicService : Service() {
                             }
                         }
                         ScheduledMusicController.ACTION_NEXT -> playNext(plan, sessionGeneration)
+                        ScheduledMusicController.ACTION_EXCLUDE -> excludeCurrentTrack(plan, sessionGeneration)
                     }
                 }
                 return START_NOT_STICKY
@@ -171,6 +174,7 @@ class ScheduledMusicService : Service() {
                 pausedByUser = false
                 PlaybackProgressState.scheduled(null)
                 selectedUri = null
+                excludingEpoch = null
                 entries = emptyList()
                 sessionGeneration++
 
@@ -236,9 +240,39 @@ class ScheduledMusicService : Service() {
         }
     }
 
+    private fun excludeCurrentTrack(plan: ScheduledMusicPlan, epoch: Long) {
+        val uri = selectedUri ?: return
+        if (excludingEpoch != null || token != plan.token || sessionGeneration != epoch || stopped) return
+        excludingEpoch = epoch
+        val removed = entries.filter { it.trackUri == uri }
+        entries = entries.filterNot { it.trackUri == uri }
+        scope.launch {
+            try {
+                library.setPoolMembership(listOf(uri), included = false)
+            } catch (error: Exception) {
+                if (token == plan.token && !stopped) entries = (entries + removed).distinctBy { it.trackUri }
+                Log.w(TAG, "Could not exclude scheduled music", error)
+                android.widget.Toast.makeText(this@ScheduledMusicService,
+                    R.string.music_exclude_failed, android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            } finally {
+                if (excludingEpoch == epoch) excludingEpoch = null
+            }
+            android.widget.Toast.makeText(this@ScheduledMusicService,
+                R.string.music_exclude_done, android.widget.Toast.LENGTH_SHORT).show()
+            // A natural transition during persistence must not skip its successor.
+            if (!stopped && token == plan.token && sessionGeneration == epoch) {
+                playNext(plan, epoch)
+            }
+        }
+    }
+
     private fun playNext(plan: ScheduledMusicPlan, generation: Long) {
-        if (stopped || token != plan.token || sessionGeneration != generation ||
-            entries.isEmpty()) return
+        if (stopped || token != plan.token || sessionGeneration != generation) return
+        if (entries.isEmpty()) {
+            stopSession("NO_PLAYABLE_TRACKS")
+            return
+        }
         if (AlarmService.activeAlarm.get() != null) {
             stopSession("PREEMPTED_BY_WAKE_ALARM")
             return

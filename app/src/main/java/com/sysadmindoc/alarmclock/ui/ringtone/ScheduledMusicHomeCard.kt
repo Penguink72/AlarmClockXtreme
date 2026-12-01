@@ -72,6 +72,11 @@ internal fun ScheduledMusicHomeCard(
                                 Text(bilingualStringResource(R.string.firing_next_music))
                             }
                         }
+                        OutlinedButton(onClick = {
+                            ScheduledMusicController.control(context, live.token, live.epoch, ScheduledMusicController.ACTION_EXCLUDE)
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(bilingualStringResource(R.string.music_exclude_now), color = MaterialTheme.colorScheme.error)
+                        }
                         Button(onClick = { ScheduledMusicController.cancel(context) }, modifier = Modifier.fillMaxWidth()) {
                             Text(bilingualStringResource(R.string.music_panel_stop_now))
                         }

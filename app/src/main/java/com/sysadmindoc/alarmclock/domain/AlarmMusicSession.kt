@@ -200,13 +200,22 @@ class AlarmMusicSession(
 ) {
     private val failedUris = Collections.synchronizedSet( LinkedHashSet<String>() )
     private val consecutiveFailures = AtomicInteger(0)
+    private val userExcludedUris = Collections.synchronizedSet(LinkedHashSet<String>())
+
+    /** A user exclusion affects all future draws, including duplicate playlist slots. */
+    fun excludeUri(uri: String): Boolean = userExcludedUris.add(uri)
+
+    fun restoreExcludedUri(uri: String) { userExcludedUris.remove(uri) }
+
+    private fun unavailableUris(): Set<String> =
+        failedUriSnapshot() + synchronized(userExcludedUris) { userExcludedUris.toSet() }
 
     fun failedUriSnapshot(): Set<String> = synchronized(failedUris) { failedUris.toSet() }
 
     fun consecutiveFailureCount(): Int = consecutiveFailures.get()
 
     fun selectNextTrack(): NextAlarmTrackDecision {
-        val currentFailed = failedUriSnapshot()
+        val currentFailed = unavailableUris()
         val next = policy.selectNext(snapshot, currentFailed)
             ?: return NextAlarmTrackDecision.FallbackToDefaultTone("NO_ELIGIBLE_MUSIC_TRACKS")
         return NextAlarmTrackDecision.PlayTrack(next)
@@ -217,7 +226,7 @@ class AlarmMusicSession(
      * excluded for this first choice. A one-song pool remains playable.
      */
     fun selectFirstTrackAvoiding(interruptedUri: String): NextAlarmTrackDecision {
-        val failed = failedUriSnapshot()
+        val failed = unavailableUris()
         if (policy is PlaylistOrderSelectionPolicy) {
             val candidate = policy.selectAfterInterruptedUri(snapshot, failed, interruptedUri)
                 ?: return NextAlarmTrackDecision.FallbackToDefaultTone("NO_ELIGIBLE_MUSIC_TRACKS")
@@ -243,7 +252,7 @@ class AlarmMusicSession(
         interruptedUri: String,
         random: Random = Random.Default
     ): NextAlarmTrackDecision {
-        val eligible = snapshot.eligibleEntries(failedUriSnapshot())
+        val eligible = snapshot.eligibleEntries(unavailableUris())
             .distinctBy { it.uri }
         val otherTracks = eligible.filterNot { it.uri == interruptedUri }
         val choices = otherTracks.ifEmpty { eligible }

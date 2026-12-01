@@ -170,6 +170,7 @@ fun AlarmFiringScreen(
     onDismiss: () -> Unit,
     onSnooze: () -> Unit,
     onNextTrack: () -> Unit = {},
+    onExcludeTrack: (Long) -> Unit = {},
     onSnoozeCustom: (Int) -> Unit = { onSnooze() },
     onSnoozeUntil: (Long) -> Unit = { onSnooze() },
     onTakePhoto: () -> Unit = {},
@@ -481,6 +482,10 @@ fun AlarmFiringScreen(
                             if (canSkipMusic) {
                                 musicProgress?.takeIf { it.alarmId == state.alarm?.id && it.title == currentNowPlaying?.title }?.let {
                                     com.sysadmindoc.alarmclock.ui.ringtone.PlaybackProgressFields(it)
+                                    TextButton(onClick = { onExcludeTrack(it.epoch) }) {
+                                        Text(bilingualStringResource(R.string.music_exclude_now),
+                                            color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -736,6 +741,10 @@ fun AlarmFiringScreen(
                                 if (canSkipMusic) {
                                     musicProgress?.takeIf { it.alarmId == state.alarm?.id && it.title == currentNowPlaying?.title }?.let {
                                         com.sysadmindoc.alarmclock.ui.ringtone.PlaybackProgressFields(it)
+                                    TextButton(onClick = { onExcludeTrack(it.epoch) }) {
+                                        Text(bilingualStringResource(R.string.music_exclude_now),
+                                            color = MaterialTheme.colorScheme.error)
+                                    }
                                     }
                                 }
                                 Text(

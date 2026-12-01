@@ -46,4 +46,7 @@
     <string name="music_panel_preempted">已由其他音樂播放操作停止</string>
     <string name="music_panel_start_expired">選定的開始時間已過，請重新選擇時間。</string>
     <string name="music_panel_missed_window">指定停止時刻已過，本次不播放。</string>
+    <string name="music_exclude_now">移出音樂池並換歌</string>
+    <string name="music_exclude_done">已移出音樂池</string>
+    <string name="music_exclude_failed">無法移出音樂池，請重試。</string>
 </resources>
