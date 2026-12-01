@@ -47,3 +47,9 @@ V170 的交付仍以 commit 952a668 的 CI run 46537696809 為準。本文件記
 - Release tag s3-s4-debug-v171-d22c8c9，APK AlarmClockXtreme-S3S4-v171-debug.apk，30,257,030 bytes，SHA-256 b356303d9dfcc3ade4c92a738c0976601e539f1e1276668fe3baee54d1a76561；同時附 apk-metadata.txt。Actions artifact 15435588598。
 - 下載：https://github.com/Penguink72/AlarmClockXtreme/releases/download/s3-s4-debug-v171-d22c8c9/AlarmClockXtreme-S3S4-v171-debug.apk
 - 製作程序的首次實際發布驗證完成；未執行手機覆蓋安裝、鎖屏播放或 UI 實機測試，也未實際重跑同版/降版的拒絕案例。下一版有實際功能需求時沿用固定分支及 release/preview-version.txt；不為流程再發空版本。此處僅記錄，不觸發 CI。
+
+## 決策索引（2026-12-01）
+- [ADR-001：單一版本來源與固定預覽分支](ADR-001-parameterized-preview-apk.md)
+- [DEC-001：製作程序簡化決策帳本](DEC-001-release-simplification.md)
+- [TCL-001：狀態枝與收束條件](TCL-001-release-simplification-closure.md)
+以上為既有 R0–R2 決策的事後整理，不是新發版條件或新的批准層。
