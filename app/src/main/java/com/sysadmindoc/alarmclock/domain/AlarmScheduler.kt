@@ -266,7 +266,9 @@ class AlarmScheduler @Inject constructor(
         // Supporting workers, DND and widgets cannot revoke an accepted
         // alarm. Log auxiliary failure without changing the registered ACK.
         try {
-            DirectBootAlarmCache.saveIfEarlier(context, sanitizedAlarm, triggerTime)
+            DirectBootAlarmCache.completeRegistration(
+                context, sanitizedAlarm, triggerTime, exact = registration == AlarmRegistrationResult.EXACT
+            )
             scheduleSupportingWork(sanitizedAlarm, triggerTime)
             requestWidgetUpdateIfNeeded(requestWidgetUpdate)
             syncBedtimeDndRule()
@@ -436,13 +438,20 @@ class AlarmScheduler @Inject constructor(
         alarm: Alarm,
         triggerTime: Long,
         requestWidgetUpdate: Boolean = true
-    ): Boolean {
+    ): Boolean = registerAt(alarm, triggerTime, requestWidgetUpdate, restoring = false).registered
+
+    private suspend fun registerAt(
+        alarm: Alarm,
+        triggerTime: Long,
+        requestWidgetUpdate: Boolean,
+        restoring: Boolean
+    ): AlarmSchedulingOutcome {
         val sanitizedAlarm = alarm.sanitized()
-        if (!canScheduleExactAlarms()) {
+        if (!restoring && !canScheduleExactAlarms()) {
             cancelScheduledEntries(sanitizedAlarm.id)
             repository.updateNextTrigger(sanitizedAlarm.id, 0)
             requestWidgetUpdateIfNeeded(requestWidgetUpdate)
-            return false
+            return AlarmSchedulingOutcome.FAILED
         }
         // v1.11.6 (roadmap N6): respect "Pause alarms" for snooze + quick-add
         // paths too — snoozing inside a pause window shouldn't sneak past it.
@@ -450,7 +459,7 @@ class AlarmScheduler @Inject constructor(
             cancelScheduledEntries(sanitizedAlarm.id)
             repository.updateNextTrigger(sanitizedAlarm.id, 0)
             requestWidgetUpdateIfNeeded(requestWidgetUpdate)
-            return false
+            return AlarmSchedulingOutcome.SUPPRESSED
         }
 
         val registration = scheduleAlarmClock(sanitizedAlarm.id, triggerTime)
@@ -464,7 +473,7 @@ class AlarmScheduler @Inject constructor(
                 AlarmIncidentEvent.STATUS_FAILED,
                 "SCHEDULE_AT_NOT_REGISTERED"
             )
-            return false
+            return AlarmSchedulingOutcome.FAILED
         }
         try {
             repository.updateNextTrigger(sanitizedAlarm.id, triggerTime)
@@ -480,13 +489,15 @@ class AlarmScheduler @Inject constructor(
                 AlarmIncidentEvent.STATUS_FAILED,
                 "SCHEDULE_AT_PERSIST_FAILED_${error.javaClass.simpleName}"
             )
-            return false
+            return AlarmSchedulingOutcome.FAILED
         }
         // Once the OS accepted registration and the target is persisted,
         // supporting work, widget or DND sync failures must not make the
         // caller think the snooze itself was rejected.
         try {
-            DirectBootAlarmCache.saveIfEarlier(context, sanitizedAlarm, triggerTime)
+            DirectBootAlarmCache.completeRegistration(
+                context, sanitizedAlarm, triggerTime, exact = registration == AlarmRegistrationResult.EXACT
+            )
             scheduleSupportingWork(sanitizedAlarm, triggerTime)
             requestWidgetUpdateIfNeeded(requestWidgetUpdate)
             syncBedtimeDndRule()
@@ -500,7 +511,8 @@ class AlarmScheduler @Inject constructor(
                 "SCHEDULE_AT_AUXILIARY_FAILED_${error.javaClass.simpleName}"
             )
         }
-        return true
+        return if (registration == AlarmRegistrationResult.EXACT) AlarmSchedulingOutcome.EXACT
+        else AlarmSchedulingOutcome.INEXACT
     }
 
     /**
@@ -521,20 +533,38 @@ class AlarmScheduler @Inject constructor(
      */
     suspend fun rescheduleAllInBatches(
         forceRecalculate: Boolean = false,
-        batchSize: Int = 25
+        batchSize: Int = 25,
+        onIncomplete: (AlarmSchedulingOutcome) -> Unit = {}
     ): Int {
-        val now = System.currentTimeMillis()
+        DirectBootAlarmCache.reportFailure(context) { id, target, failedAt ->
+            alarmIncidentRepository.recordAsync(
+                alarmId = id, fireId = AlarmIncidentEvent.fireIdFor(id, target),
+                scheduledAt = target, eventAt = failedAt, type = AlarmIncidentEvent.TYPE_SCHEDULE,
+                status = AlarmIncidentEvent.STATUS_FAILED, reasonCode = "DIRECT_BOOT_REGISTRATION_FAILED",
+                source = "DirectBootAlarmCache"
+            )
+        }
         val enabledAlarms = repository.getEnabled()
         val safeBatchSize = batchSize.coerceAtLeast(1)
-        DirectBootAlarmCache.clear(context)
+        // Keep the last usable snapshot through cancellation, retries and failed handoffs.
+        val armed = DirectBootAlarmCache.armedAlarmId(context)
+        if (armed > 0 && enabledAlarms.none { it.id == armed }) {
+            DirectBootAlarmCache.removeIfMatches(context, armed)
+        }
+        DirectBootAlarmCache.read(context)?.let { cached ->
+            if (enabledAlarms.none { it.id == cached.alarmId }) {
+                DirectBootAlarmCache.removeIfMatches(context, cached.alarmId)
+            }
+        }
         enabledAlarms.chunked(safeBatchSize).forEach { batch ->
-            batch.forEach { alarm ->
+            batch.forEach alarmLoop@{ alarm ->
+                val now = System.currentTimeMillis()
                 if (DirectBootAlarmCache.consumeFiredOneShotMarker(context, alarm, now)) {
                     repository.setEnabled(alarm.id, enabled = false, nextTrigger = 0)
                     cancelScheduledEntries(alarm.id)
-                    return@forEach
+                    return@alarmLoop
                 }
-                if (!forceRecalculate && alarm.nextTriggerTime > now) {
+                val outcome = if (!forceRecalculate && alarm.nextTriggerTime > now) {
                     // Existing future trigger is still valid - just re-register with AlarmManager
                     scheduleExistingTrigger(
                         alarm = alarm,
@@ -557,7 +587,10 @@ class AlarmScheduler @Inject constructor(
                     )
                 } else {
                     // Needs recalculation (past or unset trigger time)
-                    schedule(alarm, requestWidgetUpdate = false)
+                    scheduleWithResult(alarm, requestWidgetUpdate = false)
+                }
+                if (outcome == AlarmSchedulingOutcome.FAILED || outcome == AlarmSchedulingOutcome.INEXACT) {
+                    onIncomplete(outcome)
                 }
             }
             yield()
@@ -574,15 +607,8 @@ class AlarmScheduler @Inject constructor(
         alarm: Alarm,
         triggerTime: Long,
         requestWidgetUpdate: Boolean = true
-    ) {
+    ): AlarmSchedulingOutcome {
         val sanitizedAlarm = alarm.sanitized()
-        if (!canScheduleExactAlarms()) {
-            cancelScheduledEntries(sanitizedAlarm.id)
-            repository.updateNextTrigger(sanitizedAlarm.id, 0)
-            requestWidgetUpdateIfNeeded(requestWidgetUpdate)
-            return
-        }
-
         val settings = preferencesManager.getCurrentSettings()
         val vacationAdjustment = VacationAlarmPolicy.adjustTrigger(
             alarm = sanitizedAlarm,
@@ -591,10 +617,13 @@ class AlarmScheduler @Inject constructor(
             calculateFrom = calculator::calculate
         )
 
-        scheduleAt(
+        // Try the OS registration itself. A SecurityException gets the same inexact
+        // fallback as a permission change racing a normal registration.
+        return registerAt(
             alarm = sanitizedAlarm,
             triggerTime = vacationAdjustment.triggerTime,
-            requestWidgetUpdate = requestWidgetUpdate
+            requestWidgetUpdate = requestWidgetUpdate,
+            restoring = true
         )
     }
 
@@ -695,7 +724,6 @@ class AlarmScheduler @Inject constructor(
     }
 
     private fun scheduleAlarmClock(alarmId: Long, triggerTime: Long): AlarmRegistrationResult {
-        DirectBootAlarmCache.cancelScheduledFallback(context, alarmId)
         val fireId = AlarmIncidentEvent.fireIdFor(alarmId, triggerTime)
         // A user's wake-up alarm must keep its AlarmManager clock semantics
         // even if an old install persisted showAlarmClockIcon=false. This was
@@ -709,19 +737,10 @@ class AlarmScheduler @Inject constructor(
             reasonCode = "SET_ALARM_CLOCK"
         )
         val pendingIntent = createPendingIntent(alarmId, triggerTime, fireId)
-        // v1.6.3: `canScheduleExactAlarms()` is checked upstream, but the
-        // permission can be revoked between the check and this call (rare but
-        // possible — Settings → "Alarms & reminders" toggle is async). Some
-        // OEMs also throw SecurityException from `setAlarmClock()` even when
-        // the permission appears granted (notably Samsung One UI 6 in
-        // background-restricted state). Fall back to inexact-allow-while-idle
-        // so the alarm still fires within the 1-2 minute Doze window instead
-        // of vanishing silently.
+        // A permission check can race revocation. The inexact fallback has no
+        // deadline guarantee, so keep a matching Direct Boot alarm if possible.
         try {
-            alarmManager.setAlarmClock(
-                AlarmManager.AlarmClockInfo(triggerTime, createShowIntent(alarmId)),
-                pendingIntent
-            )
+            alarmManager.setAlarmClock(context, triggerTime, alarmId.toInt(), pendingIntent)
             recordScheduleIncident(
                 alarmId = alarmId,
                 fireId = fireId,
@@ -974,25 +993,6 @@ class AlarmScheduler @Inject constructor(
             context,
             alarmId.toInt(),
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    }
-
-    /**
-     * The "tap the alarm icon in the status bar" intent used by AlarmClockInfo.
-     * Falls back to an explicit MainActivity launch if the package launch intent
-     * is unavailable (e.g., on devices that strip MAIN/LAUNCHER from system rebuilds).
-     */
-    private fun createShowIntent(alarmId: Long): PendingIntent {
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent().setClassName(
-                context.packageName,
-                "com.sysadmindoc.alarmclock.MainActivity"
-            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-        return PendingIntent.getActivity(
-            context,
-            alarmId.toInt(),
-            launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }

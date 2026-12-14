@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import com.sysadmindoc.alarmclock.domain.setAlarmClock
 import com.sysadmindoc.alarmclock.receiver.AlarmReceiver
 
 /**
@@ -34,8 +35,8 @@ internal object ProductionTestAlarmScheduler {
             "Another production-path test is active"
         }
         try {
-            manager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP, session.scheduledAtMs,
+            manager.setAlarmClock(
+                context, session.scheduledAtMs, -REQUEST_CODE,
                 pendingIntent(context, session, 0, session.scheduledAtMs)
             )
             check(ProductionTestSessionStore.advance(
@@ -65,7 +66,7 @@ internal object ProductionTestAlarmScheduler {
         if (targetAt >= session.expiresAtMs) return false
         val nextPi = pendingIntent(context, session, 1, targetAt)
         return try {
-            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetAt, nextPi)
+            manager.setAlarmClock(context, targetAt, -REQUEST_CODE, nextPi)
             if (!ProductionTestSessionStore.advance(
                     context, session.sessionId, session.fireId(0),
                     ProductionTestStage.SNOOZE_REGISTERED, System.currentTimeMillis(),

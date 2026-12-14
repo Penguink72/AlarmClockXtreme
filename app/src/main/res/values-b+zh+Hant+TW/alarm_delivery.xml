@@ -1,0 +1,7 @@
+<resources>
+    <string name="alarm_delivery_target">鬧鐘 #%1$d · 預定 %2$s</string>
+    <string name="alarm_delivery_unlock">鬧鐘 #%1$d · 解鎖補響 · 原訂 %2$s</string>
+    <string name="alarm_delivery_unplug">鬧鐘 #%1$d · 拔除電源補響 · 原訂 %2$s</string>
+    <string name="alarm_delivery_steps">收到廣播 %1$s\n服務啟動 %2$s\n開始播放 %3$s</string>
+    <string name="alarm_replay_steps">要求補響 %1$s\n服務啟動 %2$s\n開始播放 %3$s</string>
+</resources>

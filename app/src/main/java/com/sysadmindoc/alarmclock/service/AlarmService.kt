@@ -1990,6 +1990,7 @@ class AlarmService : Service() {
             .edit()
             .putLong("last_missed_at", System.currentTimeMillis())
             .putLong("last_missed_id", missedAlarmId)
+            .putLong("last_missed_target", currentScheduledAt)
             .commit()
     }
 
@@ -2036,7 +2037,17 @@ class AlarmService : Service() {
                     rampGain = 1f
                 ),
                 onReady = {
-                    playbackStarted.set(true)
+                    if (alarm.overrideSystemVolume) {
+                        setConfiguredAlarmStreamVolume(alarm)
+                    }
+                    playbackRampGain = 1f
+                    applyPlaybackGain()
+                },
+                onStarted = started@{
+                    // Buffered audio can still be suppressed. Only isPlaying acknowledges start.
+                    if (playbackRef !== alarmPlayback || !playbackStarted.compareAndSet(false, true)) {
+                        return@started
+                    }
                     cancelPlaybackWatchdog()
                     updateAlarmMediaSessionState(PlaybackState.STATE_PLAYING)
                     recordIncidentAsync(
@@ -2045,13 +2056,6 @@ class AlarmService : Service() {
                         reasonCode = "MEDIA3_INTERNET_RADIO_STARTED",
                         source = "AlarmService"
                     )
-                    if (alarm.overrideSystemVolume) {
-                        setConfiguredAlarmStreamVolume(alarm)
-                    }
-                    playbackRampGain = 1f
-                    applyPlaybackGain()
-                },
-                onStarted = {
                     MusicPlaybackState.updateNowPlaying(
                         NowPlayingInfo(
                             title = NowPlayingTitleResolver.radioHost(radioUrl) ?: radioUrl,
@@ -2116,13 +2120,18 @@ class AlarmService : Service() {
                 repeatMode = if (alarm.dismissAtRingtoneEnd) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE,
                 initialVolume = initialVolume,
                 onReady = {
-                    playbackStarted.set(true)
-                    cancelPlaybackWatchdog()
                     seekToRandomPoolOffset(alarm, playbackRef)
                     if (alarm.overrideSystemVolume) {
                         setConfiguredAlarmStreamVolume(alarm)
                     }
                     applyPlaybackGain()
+                },
+                onStarted = started@{
+                    // Buffered audio can still be suppressed. Only isPlaying acknowledges start.
+                    if (playbackRef !== alarmPlayback || !playbackStarted.compareAndSet(false, true)) {
+                        return@started
+                    }
+                    cancelPlaybackWatchdog()
                     updateAlarmMediaSessionState(PlaybackState.STATE_PLAYING)
                     recordIncidentAsync(
                         type = AlarmIncidentEvent.TYPE_AUDIO,
@@ -2130,8 +2139,6 @@ class AlarmService : Service() {
                         reasonCode = "MEDIA3_PLAYER_STARTED",
                         source = "AlarmService"
                     )
-                },
-                onStarted = {
                     announceToneTitle(
                         alarm, uri,
                         defaultTone = alarm.ringtoneUri.isBlank()
@@ -2166,7 +2173,7 @@ class AlarmService : Service() {
                 source = "AlarmService"
             )
 
-            // If the player never reaches READY (for example, a stream stuck
+            // If the player never starts playing (for example, a stream stuck
             // buffering with no onPlayerError), escalate before the delayed
             // backup-sound timer gets a chance to fire.
             armMedia3PlaybackWatchdog(alarm, playback, playbackStarted)

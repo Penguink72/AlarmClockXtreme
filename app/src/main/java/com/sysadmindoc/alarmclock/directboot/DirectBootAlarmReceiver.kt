@@ -25,8 +25,12 @@ class DirectBootAlarmReceiver : BroadcastReceiver() {
         val deliveryWakeLock = AlarmDeliveryWakeLock.acquire(context)
         var serviceStartSucceeded = false
         try {
-            context.startForegroundService(serviceIntent)
-            serviceStartSucceeded = true
+            serviceStartSucceeded = DirectBootAlarmCache.deliverFallback(
+                context, intent.getLongExtra(EXTRA_ALARM_ID, -1L),
+                intent.getLongExtra(EXTRA_TRIGGER_TIME, 0L)
+            ) {
+                checkNotNull(context.startForegroundService(serviceIntent))
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start direct-boot alarm service", e)
         } finally {

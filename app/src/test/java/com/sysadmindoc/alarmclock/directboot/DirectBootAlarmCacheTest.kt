@@ -128,4 +128,36 @@ class DirectBootAlarmCacheTest {
         DirectBootAlarmCache.recordFired(context, alarmId = 9L, triggerTime = now + 60_000L, firedAt = now)
         assertFalse(DirectBootAlarmCache.consumeFiredOneShotMarker(context, alarm(9L), now))
     }
+
+    @Test fun onlyOneRouteMayDeliverTheSameOccurrence() {
+        val start = System.currentTimeMillis()
+        val at = start + 60_000L
+        val item = alarm(45L)
+        DirectBootAlarmCache.saveIfEarlier(context, item, at, start)
+        assertTrue(DirectBootAlarmCache.scheduleCachedAlarm(context, start))
+        DirectBootAlarmCache.completeRegistration(context, item, at, exact = false)
+        var launches = 0
+        assertFalse(DirectBootAlarmCache.deliverFallback(context, 45L, at + 1) { launches++ })
+        assertTrue(DirectBootAlarmCache.deliverFallback(context, 45L, at) { launches++ })
+        assertFalse(DirectBootAlarmCache.deliverFallback(context, 45L, at) { launches++ })
+        assertTrue(DirectBootAlarmCache.wasDelivered(context, 45L, at))
+        assertFalse(DirectBootAlarmCache.wasDelivered(context, 45L, at + 1))
+        assertEquals(1, launches)
+    }
+
+    @Test fun failedServiceStartLeavesBackupEligibleUntilExactHandoff() {
+        val start = System.currentTimeMillis()
+        val at = start + 60_000L
+        val item = alarm(46L)
+        DirectBootAlarmCache.saveIfEarlier(context, item, at, start)
+        assertTrue(DirectBootAlarmCache.scheduleCachedAlarm(context, start))
+        assertTrue(runCatching {
+            DirectBootAlarmCache.deliverFallback(context, 46L, at) { error("start denied") }
+        }.isFailure)
+        assertTrue(DirectBootAlarmCache.isArmed(context, 46L, at))
+        assertFalse(DirectBootAlarmCache.wasDelivered(context, 46L, at))
+        DirectBootAlarmCache.completeRegistration(context, item, at, exact = true)
+        assertFalse(DirectBootAlarmCache.deliverFallback(context, 46L, at) { error("stale broadcast") })
+        assertEquals(at, DirectBootAlarmCache.read(context)?.triggerTime)
+    }
 }

@@ -21,6 +21,7 @@ import androidx.activity.compose.setContent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.sysadmindoc.alarmclock.R
+import com.sysadmindoc.alarmclock.domain.setAlarmClock
 import com.sysadmindoc.alarmclock.service.AlarmAudioRouting
 import com.sysadmindoc.alarmclock.service.AlarmService
 import com.sysadmindoc.alarmclock.ui.theme.AlarmClockXtremeTheme
@@ -109,11 +110,7 @@ object OnboardingTestAlarm {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-        } else {
-            alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-        }
+        alarmManager.setAlarmClock(context, triggerAt, -REQUEST_CODE, pendingIntent)
         TestAlarmProofStore.recordScheduled(context, triggerAt)
     }
 

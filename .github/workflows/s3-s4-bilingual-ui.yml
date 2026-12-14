@@ -386,6 +386,8 @@ jobs:
             if bash ./gradlew :app:testFdroidDebugUnitTest \
               --tests 'com.sysadmindoc.alarmclock.ui.components.BilingualUiOptionsTest' \
               --tests 'com.sysadmindoc.alarmclock.util.AppLanguageManagerTest' \
+              --tests 'com.sysadmindoc.alarmclock.directboot.BootRegistrationTest' \
+              --tests 'com.sysadmindoc.alarmclock.ui.settings.AlarmDeliveryTimelineTest' \
               --tests 'com.sysadmindoc.alarmclock.service.AlarmServiceControllerTest' \
               --tests 'com.sysadmindoc.alarmclock.service.NowPlayingTitleResolverTest' \
               --tests 'com.sysadmindoc.alarmclock.service.MusicPlaybackStateTest' \
@@ -425,6 +427,12 @@ jobs:
           assert "preferencesManager.getCachedSettings().showAlarmClockIcon" not in method, "cosmetic setting must not be read during scheduling"
           assert "if (showAlarmClockIcon)" not in method, "cosmetic setting must not branch scheduling semantics"
           assert "alarmManager.setExactAndAllowWhileIdle(" not in method, "standard alarm must not downgrade when icon is hidden"
+          clock = (base / "domain/WakeAlarm.kt").read_text()
+          assert "setAlarmClock(AlarmManager.AlarmClockInfo(" in clock
+          diagnostic = (base / "data/readiness/ProductionTestAlarmScheduler.kt").read_text()
+          assert diagnostic.count("manager.setAlarmClock(") == 2
+          assert "setExactAndAllowWhileIdle(" not in diagnostic
+          assert "alarmManager.setAlarmClock(" in (base / "ui/onboarding/OnboardingTestAlarm.kt").read_text()
           settings = (base / "ui/settings/SettingsScreen.kt").read_text()
           assert "onToggle = viewModel::toggleAlarmClockIcon" not in settings, "do not expose a no-op toggle"
           receiver = (base / "receiver/AlarmReceiver.kt").read_text()

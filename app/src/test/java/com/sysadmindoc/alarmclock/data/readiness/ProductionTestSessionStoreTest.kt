@@ -1,6 +1,8 @@
 package com.sysadmindoc.alarmclock.data.readiness
 
+import android.app.AlarmManager
 import android.app.Application
+import org.robolectric.Shadows.shadowOf
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -150,5 +152,23 @@ class ProductionTestSessionStoreTest {
             ProductionTestStage.REGISTERED, now + 2L))
         ProductionTestSessionStore.clear(context)
         assertNull(ProductionTestSessionStore.read(context, now + 3L))
+    }
+
+    @Test fun bothDiagnosticOccurrencesUseClockSemanticsAndCancelIndependently() {
+        val manager = context.getSystemService(AlarmManager::class.java)
+        val session = ProductionTestAlarmScheduler.schedule(context, 42L).getOrThrow()
+        assertEquals(session.scheduledAtMs, shadowOf(manager).scheduledAlarms.single().alarmClockInfo?.triggerTime)
+        for (stage in listOf(ProductionTestStage.RECEIVER_DELIVERED,
+            ProductionTestStage.SERVICE_ACKNOWLEDGED, ProductionTestStage.AUDIO_STARTED)) {
+            assertTrue(ProductionTestSessionStore.advance(
+                context, session.sessionId, session.fireId(), stage, System.currentTimeMillis()
+            ))
+        }
+        assertTrue(ProductionTestAlarmScheduler.scheduleSnooze(context, session))
+        val scheduled = shadowOf(manager).scheduledAlarms
+        assertEquals(2, scheduled.size)
+        assertTrue(scheduled.all { it.alarmClockInfo != null })
+        ProductionTestAlarmScheduler.cancel(context)
+        assertTrue(shadowOf(manager).scheduledAlarms.isEmpty())
     }
 }

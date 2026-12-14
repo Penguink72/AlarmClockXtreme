@@ -10,6 +10,7 @@ import com.sysadmindoc.alarmclock.data.preferences.PreferencesManager
 import com.sysadmindoc.alarmclock.data.repository.AlarmIncidentRepository
 import com.sysadmindoc.alarmclock.service.AlarmFullScreenFallback
 import com.sysadmindoc.alarmclock.data.repository.AlarmRepository
+import com.sysadmindoc.alarmclock.directboot.DirectBootAlarmCache
 import com.sysadmindoc.alarmclock.domain.AlarmScheduler
 import com.sysadmindoc.alarmclock.service.AlarmService
 import dagger.assisted.Assisted
@@ -42,6 +43,7 @@ class FireWatchdogWorker @AssistedInject constructor(
         val alarmId = inputData.getLong(KEY_ALARM_ID, -1L)
         if (alarmId == -1L) return Result.success()
         val scheduledAt = inputData.getLong(KEY_SCHEDULED_AT, 0L)
+        if (DirectBootAlarmCache.wasDelivered(context, alarmId, scheduledAt)) return Result.success()
         val fireId = AlarmIncidentEvent.fireIdFor(alarmId, scheduledAt)
 
         val alarm = alarmRepository.getById(alarmId)

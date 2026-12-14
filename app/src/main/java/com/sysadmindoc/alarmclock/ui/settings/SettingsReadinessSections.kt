@@ -232,6 +232,25 @@ internal fun IncidentTimelineSection(
                 }
             }
             if (showEventTimeline) {
+                timeline.deliveries.forEach { delivery ->
+                    val title = when {
+                        delivery.replay == null -> R.string.alarm_delivery_target
+                        delivery.powerDisconnected -> R.string.alarm_delivery_unplug
+                        else -> R.string.alarm_delivery_unlock
+                    }
+                    SettingsInfo(
+                        label = stringResource(
+                            title, delivery.alarmId, formatIncidentTimestamp(delivery.target, use24Hour)
+                        ),
+                        description = stringResource(
+                            if (delivery.replay == null) R.string.alarm_delivery_steps
+                            else R.string.alarm_replay_steps,
+                            formatIncidentTimestamp(delivery.replay ?: delivery.received, use24Hour),
+                            formatIncidentTimestamp(delivery.service, use24Hour),
+                            formatIncidentTimestamp(delivery.playing, use24Hour)
+                        )
+                    )
+                }
                 timeline.recentEvents.forEach { event ->
                     // Raw reason codes are intentionally kept stable for bug
                     // reports; the surrounding UI labels are localized.

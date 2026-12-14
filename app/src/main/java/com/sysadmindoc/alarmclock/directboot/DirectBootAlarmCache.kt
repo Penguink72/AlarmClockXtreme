@@ -24,8 +24,17 @@ object DirectBootAlarmCache {
     private const val KEY_FIRED_ALARM_ID = "fired_alarm_id"
     private const val KEY_FIRED_TRIGGER_TIME = "fired_trigger_time"
     private const val KEY_FIRED_AT = "fired_at"
+    // The active OS fallback can outlive the cache while the next snapshot is rebuilt.
+    private const val KEY_ARMED_ID = "armed_id"
+    private const val KEY_ARMED_AT = "armed_at"
+    private const val KEY_DELIVERED_ID = "delivered_id"
+    private const val KEY_DELIVERED_AT = "delivered_at"
+    private const val KEY_FAILURE_ID = "registration_failure_id"
+    private const val KEY_FAILURE_AT = "registration_failure_target"
+    private const val KEY_FAILURE_TIME = "registration_failure_time"
     private const val DIRECT_BOOT_SHOW_REQUEST_CODE = 91_700
 
+    @Synchronized
     fun saveIfEarlier(
         context: Context,
         alarm: Alarm,
@@ -50,6 +59,7 @@ object DirectBootAlarmCache {
         }
     }
 
+    @Synchronized
     fun clear(context: Context) {
         prefs(context).edit()
             .remove(KEY_SCHEMA_VERSION)
@@ -65,16 +75,17 @@ object DirectBootAlarmCache {
             .apply()
     }
 
+    @Synchronized
     fun removeIfMatches(context: Context, alarmId: Long) {
-        val current = read(context)
-        if (current?.alarmId == alarmId) {
-            cancelScheduledFallback(context, alarmId)
-            clear(context)
-        }
+        cancelScheduledFallback(context, alarmId)
+        if (read(context)?.alarmId == alarmId) clear(context)
     }
 
+    @Synchronized
     fun scheduleCachedAlarm(context: Context, now: Long = System.currentTimeMillis()): Boolean {
         val snapshot = read(context)
+        // This runs once after a restart. A prior boot's alarm tokens are gone.
+        prefs(context).edit().remove(KEY_ARMED_ID).remove(KEY_ARMED_AT).apply()
         if (snapshot?.isSchedulable(now) != true) {
             clear(context)
             return false
@@ -82,14 +93,80 @@ object DirectBootAlarmCache {
 
         return try {
             scheduleFallback(context, snapshot)
+            prefs(context).edit()
+                .putLong(KEY_ARMED_ID, snapshot.alarmId)
+                .putLong(KEY_ARMED_AT, snapshot.triggerTime)
+                .remove(KEY_FAILURE_ID).remove(KEY_FAILURE_AT).remove(KEY_FAILURE_TIME)
+                .apply()
             true
         } catch (e: Exception) {
+            prefs(context).edit()
+                .putLong(KEY_FAILURE_ID, snapshot.alarmId)
+                .putLong(KEY_FAILURE_AT, snapshot.triggerTime)
+                .putLong(KEY_FAILURE_TIME, now)
+                .apply()
             Log.e(TAG, "Failed to schedule direct-boot fallback alarm", e)
             false
         }
     }
 
+    /** Room is unavailable at locked boot. Import a failed registration after unlock. */
+    @Synchronized
+    internal fun reportFailure(context: Context, report: (Long, Long, Long) -> Unit) {
+        val store = prefs(context)
+        val id = store.getLong(KEY_FAILURE_ID, -1L)
+        if (id <= 0L) return
+        report(id, store.getLong(KEY_FAILURE_AT, 0L), store.getLong(KEY_FAILURE_TIME, 0L))
+        store.edit().remove(KEY_FAILURE_ID).remove(KEY_FAILURE_AT).remove(KEY_FAILURE_TIME).apply()
+    }
+
+    @Synchronized
+    internal fun armedAlarmId(context: Context): Long = prefs(context).getLong(KEY_ARMED_ID, -1L)
+
+    @Synchronized
+    internal fun isArmed(context: Context, alarmId: Long, triggerTime: Long): Boolean =
+        alarmId > 0 && triggerTime > 0 && armedAlarmId(context) == alarmId &&
+            prefs(context).getLong(KEY_ARMED_AT, 0L) == triggerTime
+
+    @Synchronized
+    internal fun wasDelivered(context: Context, alarmId: Long, triggerTime: Long): Boolean {
+        val store = prefs(context)
+        return alarmId > 0 && triggerTime > 0 &&
+            store.getLong(KEY_DELIVERED_ID, -1L) == alarmId &&
+            store.getLong(KEY_DELIVERED_AT, 0L) == triggerTime
+    }
+
+    // Both receivers run in the app process. Serialize the handoff with the boot worker.
+    // If launch throws, leave the other route eligible.
+    @Synchronized
+    internal fun deliverFallback(context: Context, id: Long, at: Long, start: () -> Unit): Boolean {
+        if (!isArmed(context, id, at) || wasDelivered(context, id, at)) return false
+        start()
+        prefs(context).edit()
+            .remove(KEY_ARMED_ID).remove(KEY_ARMED_AT)
+            .putLong(KEY_DELIVERED_ID, id).putLong(KEY_DELIVERED_AT, at)
+            .apply()
+        return true
+    }
+
+    @Synchronized
+    internal fun completeRegistration(context: Context, alarm: Alarm, at: Long, exact: Boolean) {
+        // A degraded registration must keep the existing fallback for that occurrence.
+        // An edit to a different time supersedes the old occurrence even when degraded.
+        if (shouldRetireBootAlarm(
+                armedAlarmId(context), prefs(context).getLong(KEY_ARMED_AT, 0L), alarm.id, at, exact
+            )
+        ) {
+            cancelScheduledFallback(context, alarm.id)
+        }
+        saveIfEarlier(context, alarm, at)
+    }
+
+    @Synchronized
     fun cancelScheduledFallback(context: Context, alarmId: Long) {
+        if (armedAlarmId(context) == alarmId) {
+            prefs(context).edit().remove(KEY_ARMED_ID).remove(KEY_ARMED_AT).apply()
+        }
         val protectedContext = protectedContext(context)
         val pendingIntent = DirectBootAlarmReceiver.pendingIntent(
             context = protectedContext,
@@ -109,13 +186,14 @@ object DirectBootAlarmCache {
         pendingIntent.cancel()
     }
 
+    @Synchronized
     fun recordFired(context: Context, alarmId: Long, triggerTime: Long, firedAt: Long) {
         val edit = prefs(context).edit()
             .putLong(KEY_FIRED_ALARM_ID, alarmId)
             .putLong(KEY_FIRED_TRIGGER_TIME, triggerTime)
             .putLong(KEY_FIRED_AT, firedAt)
         read(context)?.let { current ->
-            if (current.alarmId == alarmId) {
+            if (current.alarmId == alarmId && current.triggerTime == triggerTime) {
                 edit
                     .remove(KEY_SCHEMA_VERSION)
                     .remove(KEY_ALARM_ID)
@@ -132,6 +210,7 @@ object DirectBootAlarmCache {
         edit.apply()
     }
 
+    @Synchronized
     fun consumeFiredOneShotMarker(context: Context, alarm: Alarm, now: Long): Boolean {
         if (alarm.isRecurringSchedule) return false
 
@@ -155,6 +234,7 @@ object DirectBootAlarmCache {
         return true
     }
 
+    @Synchronized
     fun read(context: Context): DirectBootAlarmSnapshot? {
         val prefs = prefs(context)
         val alarmId = prefs.getLong(KEY_ALARM_ID, -1L)
@@ -200,27 +280,20 @@ object DirectBootAlarmCache {
         val protectedContext = protectedContext(context)
         val alarmManager = protectedContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val operation = DirectBootAlarmReceiver.pendingIntent(protectedContext, snapshot)
-            ?: return
-
-        try {
-            alarmManager.setAlarmClock(
-                AlarmManager.AlarmClockInfo(snapshot.triggerTime, showIntent(protectedContext)),
-                operation
-            )
-        } catch (e: SecurityException) {
-            Log.w(TAG, "setAlarmClock denied during Direct Boot; using exact fallback", e)
-            try {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    snapshot.triggerTime,
+            ?: error("Missing Direct Boot operation")
+        registerBootAlarm(
+            clock = {
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(snapshot.triggerTime, showIntent(protectedContext)),
                     operation
                 )
-            } catch (fallback: Exception) {
-                Log.e(TAG, "Direct-Boot exact fallback also failed", fallback)
+            },
+            exact = {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, snapshot.triggerTime, operation
+                )
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Direct-Boot alarm registration failed", e)
-        }
+        )
     }
 
     private fun showIntent(context: Context): PendingIntent {
@@ -249,4 +322,26 @@ object DirectBootAlarmCache {
 
     private fun formatTriggerTime(context: Context, triggerTime: Long): String =
         AlarmTimeFormatter.format(triggerTime, DateFormat.is24HourFormat(context))
+}
+
+internal fun shouldRetireBootAlarm(
+    armedId: Long,
+    armedAt: Long,
+    registeredId: Long,
+    registeredAt: Long,
+    exact: Boolean
+): Boolean = armedId > 0L && armedId == registeredId && (exact || armedAt != registeredAt)
+
+/** Only permission rejection warrants a second API. Both failures propagate to the boot cache. */
+internal fun registerBootAlarm(clock: () -> Unit, exact: () -> Unit) {
+    try {
+        clock()
+    } catch (denied: SecurityException) {
+        try {
+            exact()
+        } catch (error: Exception) {
+            error.addSuppressed(denied)
+            throw error
+        }
+    }
 }

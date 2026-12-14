@@ -1,0 +1,7 @@
+<resources>
+    <string name="alarm_delivery_target">アラーム #%1$d · 予定 %2$s</string>
+    <string name="alarm_delivery_unlock">アラーム #%1$d · ロック解除時の再通知 · 予定 %2$s</string>
+    <string name="alarm_delivery_unplug">アラーム #%1$d · 電源切断時の再通知 · 予定 %2$s</string>
+    <string name="alarm_delivery_steps">放送受信 %1$s\nサービス開始 %2$s\n再生開始 %3$s</string>
+    <string name="alarm_replay_steps">再通知要求 %1$s\nサービス開始 %2$s\n再生開始 %3$s</string>
+</resources>

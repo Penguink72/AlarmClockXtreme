@@ -17,7 +17,8 @@ internal data class ReceiverAlarmIncident(
     val type: String,
     val status: String,
     val reasonCode: String,
-    val source: String
+    val source: String,
+    val eventAt: Long = System.currentTimeMillis()
 )
 
 internal fun BroadcastReceiver.recordAlarmIncidentAsync(
@@ -64,6 +65,7 @@ internal fun BroadcastReceiver.recordAlarmIncidentsAsync(
                         AlarmIncidentEvent.fireIdFor(event.alarmId, event.scheduledAt)
                     },
                     scheduledAt = event.scheduledAt,
+                    eventAt = event.eventAt,
                     type = event.type,
                     status = event.status,
                     reasonCode = event.reasonCode,

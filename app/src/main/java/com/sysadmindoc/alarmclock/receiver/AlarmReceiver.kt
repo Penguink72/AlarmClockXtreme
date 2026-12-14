@@ -11,6 +11,7 @@ import com.sysadmindoc.alarmclock.data.readiness.ProductionTestStage
 import com.sysadmindoc.alarmclock.service.AlarmService
 import com.sysadmindoc.alarmclock.service.AlarmFullScreenFallback
 import com.sysadmindoc.alarmclock.data.local.entity.AlarmIncidentEvent
+import com.sysadmindoc.alarmclock.directboot.DirectBootAlarmCache
 import com.sysadmindoc.alarmclock.domain.AlarmScheduler
 import com.sysadmindoc.alarmclock.service.AlarmFireDismissContract
 
@@ -31,6 +32,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
         if (alarmId == -1L) return
         val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT, 0L)
+        if (DirectBootAlarmCache.wasDelivered(context, alarmId, scheduledAt)) return
         val fireId = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_FIRE_ID)
             ?: AlarmIncidentEvent.fireIdFor(alarmId, scheduledAt)
         val incidents = mutableListOf(
@@ -64,8 +66,12 @@ class AlarmReceiver : BroadcastReceiver() {
         val deliveryWakeLock = AlarmDeliveryWakeLock.acquire(context)
         var serviceStartSucceeded = false
         try {
-            context.startForegroundService(serviceIntent)
+            checkNotNull(context.startForegroundService(serviceIntent))
             serviceStartSucceeded = true
+            if (DirectBootAlarmCache.isArmed(context, alarmId, scheduledAt)) {
+                runCatching { DirectBootAlarmCache.cancelScheduledFallback(context, alarmId) }
+                    .onFailure { Log.w("AlarmReceiver", "Unable to retire boot alarm", it) }
+            }
             incidents += ReceiverAlarmIncident(
                 alarmId = alarmId,
                 fireId = fireId,

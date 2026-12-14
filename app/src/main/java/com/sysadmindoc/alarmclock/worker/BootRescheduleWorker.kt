@@ -34,12 +34,19 @@ class BootRescheduleWorker @AssistedInject constructor(
         val forceRecalculate = inputData.getBoolean(KEY_FORCE_RECALCULATE, false)
 
         return try {
+            var incomplete = 0
             val count = alarmScheduler.rescheduleAllInBatches(
                 forceRecalculate = forceRecalculate,
-                batchSize = RESCHEDULE_BATCH_SIZE
+                batchSize = RESCHEDULE_BATCH_SIZE,
+                onIncomplete = { incomplete++ }
             )
-            Log.i(TAG, "Rescheduled $count enabled alarms after $sourceAction")
-            Result.success()
+            if (incomplete > 0) {
+                Log.w(TAG, "$incomplete of $count registrations failed or were inexact after $sourceAction")
+                if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+            } else {
+                Log.i(TAG, "Processed $count enabled alarms after $sourceAction")
+                Result.success()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

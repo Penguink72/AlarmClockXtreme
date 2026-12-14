@@ -117,7 +117,8 @@ data class SettingsIncidentTimelineState(
     val latestEventAt: Long? = null,
     val latestElapsedMs: Long? = null,
     val latestIsDegraded: Boolean = false,
-    val recentEvents: List<AlarmIncidentEvent> = emptyList()
+    val recentEvents: List<AlarmIncidentEvent> = emptyList(),
+    internal val deliveries: List<AlarmDeliveryTimeline> = emptyList()
 ) {
     val hasIncidents: Boolean
         get() = recentCount > 0
@@ -135,7 +136,8 @@ data class SettingsIncidentTimelineState(
                 latestEventAt = latest?.eventAt,
                 latestElapsedMs = latest?.elapsedMs,
                 latestIsDegraded = notable != null,
-                recentEvents = sanitized.take(16)
+                recentEvents = sanitized.take(16),
+                deliveries = deliveryTimelines(sanitized)
             )
         }
 
@@ -146,6 +148,8 @@ data class SettingsIncidentTimelineState(
                 return true
             }
             return type == AlarmIncidentEvent.TYPE_AUTO_SILENCE ||
+                reasonCode.contains("INEXACT") ||
+                reasonCode == "SET_AND_ALLOW_WHILE_IDLE_AFTER_SECURITY_EXCEPTION" ||
                 reasonCode.contains("FALLBACK") ||
                 reasonCode.contains("MISSING") ||
                 reasonCode.contains("BLOCKED")

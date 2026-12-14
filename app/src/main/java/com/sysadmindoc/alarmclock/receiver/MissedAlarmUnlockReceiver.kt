@@ -71,6 +71,7 @@ class MissedAlarmUnlockReceiver : BroadcastReceiver() {
                         .getSharedPreferences("missed_alarm_state", Context.MODE_PRIVATE)
                     val at = store.getLong("last_missed_at", 0L)
                     val id = store.getLong("last_missed_id", -1L)
+                    val originalTarget = store.getLong("last_missed_target", 0L)
 
                     // v1.5.2: Single source of truth for the replay decision lives
                     // in [MissedAlarmReplayPolicy] so it can be unit-tested without
@@ -98,13 +99,17 @@ class MissedAlarmUnlockReceiver : BroadcastReceiver() {
 
                     val fireId = AlarmFireDismissContract.fireId(alarm.id, at)
                     val fireIntent = AlarmFireDismissContract.startServiceIntent(context, alarm.id, at, fireId)
+                    // Keep replay commands on their own fireId. Link back to the original
+                    // target for diagnostics without counting it as another OS broadcast.
+                    val requestedAt = System.currentTimeMillis()
                     try {
                         context.startForegroundService(fireIntent)
                         ep.alarmIncidentRepository().record(
                             alarmId = alarm.id,
                             fireId = fireId,
-                            scheduledAt = at,
-                            type = AlarmIncidentEvent.TYPE_BROADCAST,
+                            scheduledAt = originalTarget,
+                            eventAt = requestedAt,
+                            type = AlarmIncidentEvent.TYPE_SCHEDULE,
                             status = AlarmIncidentEvent.STATUS_REQUESTED,
                             reasonCode = "MISSED_REPLAY_REQUESTED",
                             source = incidentSource
@@ -115,8 +120,9 @@ class MissedAlarmUnlockReceiver : BroadcastReceiver() {
                         ep.alarmIncidentRepository().record(
                             alarmId = alarm.id,
                             fireId = fireId,
-                            scheduledAt = at,
-                            type = AlarmIncidentEvent.TYPE_FOREGROUND_SERVICE,
+                            scheduledAt = originalTarget,
+                            eventAt = requestedAt,
+                            type = AlarmIncidentEvent.TYPE_SCHEDULE,
                             status = AlarmIncidentEvent.STATUS_FAILED,
                             reasonCode = "MISSED_REPLAY_START_FAILED_${e.javaClass.simpleName}",
                             source = incidentSource
@@ -137,7 +143,7 @@ class MissedAlarmUnlockReceiver : BroadcastReceiver() {
                             alarmId = alarm.id,
                             fireId = fireId,
                             scheduledAt = at,
-                            type = AlarmIncidentEvent.TYPE_BROADCAST,
+                            type = AlarmIncidentEvent.TYPE_NOTIFICATION,
                             status = if (fallbackPosted) AlarmIncidentEvent.STATUS_SUCCEEDED
                                      else AlarmIncidentEvent.STATUS_FAILED,
                             reasonCode = if (fallbackPosted) "MISSED_REPLAY_FSI_FALLBACK"

@@ -1,0 +1,7 @@
+<resources>
+    <string name="alarm_delivery_target">Alarm #%1$d · Scheduled %2$s</string>
+    <string name="alarm_delivery_unlock">Alarm #%1$d · Replay on unlock · Scheduled %2$s</string>
+    <string name="alarm_delivery_unplug">Alarm #%1$d · Replay on unplug · Scheduled %2$s</string>
+    <string name="alarm_delivery_steps">Broadcast %1$s\nService %2$s\nPlayback %3$s</string>
+    <string name="alarm_replay_steps">Replay request %1$s\nService %2$s\nPlayback %3$s</string>
+</resources>
